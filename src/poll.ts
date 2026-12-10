@@ -1,8 +1,10 @@
 import { getPlatformProxy } from "wrangler";
 import { BotConfig } from "grammy";
 import {SocksProxyAgent} from "socks-proxy-agent";
+import https from "node:https";
 
 import { createBot } from "./core/bot";
+import { useFetchBytes } from "./modules/styler/file";
 import { assertEnv } from "./core/env";
 import { MyContext } from "./types/context";
 import { Env } from "./types";
@@ -18,13 +20,30 @@ async function main() {
     console.log(`🌐 Official grammY proxy active: ${proxyUrl}`);
 
     // grammY's official proxy agent configuration
+    const agent = new SocksProxyAgent(proxyUrl);
     botConfig = {
       client: {
         baseFetchConfig: {
-          agent: new SocksProxyAgent(proxyUrl),
+          agent,
         },
       },
     };
+
+    // File downloads (the Styler's .md/.txt documents) bypass grammY's client, so
+    // they need the same agent. Never log `url`: it contains the bot token.
+    useFetchBytes((url) => new Promise((resolve, reject) => {
+      https.get(url, { agent }, (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`HTTP ${res.statusCode}`));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))));
+        res.on("error", reject);
+      }).on("error", reject);
+    }));
   }
 
   const token = env.BOT_TOKEN as string;

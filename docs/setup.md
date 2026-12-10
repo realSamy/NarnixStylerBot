@@ -38,6 +38,18 @@ Talk to [@BotFather](https://t.me/BotFather):
    bot.
 2. **Enable inline mode.** The Styler's Share button does not work without it — see
    [Inline mode](#inline-mode) below.
+3. **Set the command list** (optional, but it is how group members discover `/rich`).
+   `/setcommands`, pick the bot, and send:
+
+   ```text
+   rich - Turn Markdown or HTML into a rich message
+   language - Change language
+   start - Main menu
+   ```
+
+   Group privacy mode can stay **on**: the bot only needs commands in groups, and
+   Telegram delivers those — including the message a `/rich` replies to — with privacy
+   mode enabled.
 
 ### Inline mode
 
@@ -167,7 +179,7 @@ pnpm db:migrate          # local (.wrangler/state — no Cloudflare credentials 
 pnpm db:migrate:remote   # the real D1
 ```
 
-`migrations/` currently holds five files:
+`migrations/` currently holds six files:
 
 - `0001_baseline.sql` — users, admins, conversations, broadcasts, plus two support-ticket
   tables inherited from the template, and their indexes.
@@ -179,6 +191,10 @@ pnpm db:migrate:remote   # the real D1
 - `0005_remove_tickets.sql` — drops everything `0001`–`0003` created for tickets: this
   bot has no ticket module. The earlier files stay as they are rather than being edited,
   per the convention below, so a fresh database and an old one end up identical.
+- `0006_styles.sql` — the Styler's `styles` table: one row per converted message that
+  has a Share button, keyed by the id the button carries. No foreign key to `users`: a
+  group member who used `/rich` may never have started the bot, and a `users` row would
+  put them in the broadcast audience.
 
 Conventions, spelled out at the top of `0001`: never edit an applied migration — add a
 new numbered file. `wrangler d1 migrations apply` records which files it has run, so
@@ -198,9 +214,9 @@ npx wrangler d1 execute narnix-db --local \
   --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
 ```
 
-Expect `admins`, `broadcasts`, `conversations` and `users` (plus wrangler's own
+Expect `admins`, `broadcasts`, `conversations`, `styles` and `users` (plus wrangler's own
 `d1_migrations`, and `_cf_*` internals). A `tickets` or `ticket_messages` row means
-`0005` has not run.
+`0005` has not run; no `styles` row means `0006` has not.
 
 `0004` and `0005` change columns, which the query above cannot see. Ask for them by name:
 

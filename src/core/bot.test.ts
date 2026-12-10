@@ -1,9 +1,11 @@
 // noinspection SqlResolve
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Bot } from "grammy";
 import type { Update } from "grammy/types";
 
 import { createBot } from "./bot";
+import { ModuleRegistry } from "./registry";
 import { MyContext } from "../types/context";
 import { Env } from "../types";
 
@@ -64,14 +66,35 @@ const BOT_INFO = {
   username: "test_bot",
 } as unknown as NonNullable<Parameters<typeof createBot>[2]>["botInfo"];
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 /**
  * Builds the production bot around a stub D1 and no KV (in-memory sessions), with a
- * probe handler mounted after every module. Errors are collected instead of going
- * to the production error handler, which only logs them.
+ * probe mounted where the modules start — after every piece of core middleware,
+ * before the first module. It must sit there rather than after the modules: a module
+ * that handles the update (the Styler answers inline queries and converts private
+ * text) would otherwise keep it from ever being seen. The probe calls `next()`, so
+ * the real modules still run behind it. Errors are collected instead of going to the
+ * production error handler, which only logs them.
  */
 function harness(users: Record<number, { lang: string | null }> = {}) {
   const { db, queries } = stubDb(users);
   const env = { DB: db, BOT_TOKEN: "0:test", OWNER: "999" } as unknown as Env;
+
+  const seen: MyContext[] = [];
+  const attachModules = ModuleRegistry.prototype.attachToBot;
+  vi.spyOn(ModuleRegistry.prototype, "attachToBot").mockImplementation(function (
+    this: ModuleRegistry,
+    bot: Bot<MyContext>,
+  ) {
+    bot.use((ctx, next) => {
+      seen.push(ctx);
+      return next();
+    });
+    attachModules.call(this, bot);
+  });
 
   const bot = createBot(env.BOT_TOKEN, env, { botInfo: BOT_INFO });
   bot.api.config.use(async () => ({ ok: true, result: true }) as never);
@@ -79,11 +102,6 @@ function harness(users: Record<number, { lang: string | null }> = {}) {
   const errors: unknown[] = [];
   bot.catch((err) => {
     errors.push(err.error);
-  });
-
-  const seen: MyContext[] = [];
-  bot.use((ctx) => {
-    seen.push(ctx);
   });
 
   return { bot, queries, errors, seen };
@@ -164,5 +182,36 @@ describe("chat updates (regression)", () => {
     expect(seen[0].session.lang).toBe("en");
     expect(seen[0]._("common.text_direction")).toBe("ltr");
     expect(queries.some((q) => /\bconversations\b/i.test(q.sql))).toBe(true);
+  });
+});
+
+describe("group updates", () => {
+  const groupMessage = (fromId: number, updateId: number): Update => ({
+    update_id: updateId,
+    message: {
+      message_id: updateId,
+      date: 0,
+      chat: { id: -100123, type: "supergroup", title: "G" },
+      from: { id: fromId, is_bot: false, first_name: "U" },
+      text: "hello",
+    },
+  });
+
+  it("give each member their own language, not the first speaker's", async () => {
+    const { bot, errors, seen } = harness({ 1: { lang: "en" }, 2: { lang: "fa" } });
+
+    await bot.handleUpdate(groupMessage(1, 10));
+    await bot.handleUpdate(groupMessage(2, 11));
+
+    expect(errors).toEqual([]);
+    expect(seen.map((ctx) => ctx._("common.text_direction"))).toEqual(["ltr", "rtl"]);
+  });
+
+  it("do not cache a language in the group's shared session", async () => {
+    const { bot, seen } = harness({ 1: { lang: "en" } });
+
+    await bot.handleUpdate(groupMessage(1, 12));
+
+    expect(seen[0].session.lang).toBeUndefined();
   });
 });

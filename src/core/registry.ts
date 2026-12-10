@@ -4,6 +4,7 @@ import { BotModule, ConversationSpec } from "./module";
 
 import { StartModule } from "../modules/start";
 import { LanguageModule } from "../modules/language";
+import { StylerModule } from "../modules/styler";
 import { AdminModule } from "../modules/admin";
 
 export class ModuleRegistry {
@@ -26,6 +27,7 @@ export class ModuleRegistry {
   constructor() {
     this.register(StartModule);
     this.register(LanguageModule);
+    this.register(StylerModule);
     this.register(AdminModule);
   }
 

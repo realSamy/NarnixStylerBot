@@ -14,6 +14,7 @@ import {
   Admin,
   Broadcast,
   ConversationRow,
+  Style,
   User,
 } from "../../types/database";
 import { defineModel } from "./model";
@@ -78,4 +79,19 @@ export const Conversations = defineModel<ConversationRow>({
   table: "conversations",
   key: "key",
   columns: { key: 1, data: 1, updated_at: 1 },
+});
+
+/** Rich messages sent by the Styler (`styles`), owned by `modules/styler/repo.ts`. */
+export const Styles = defineModel<Style>({
+  table: "styles",
+  key: "id",
+  columns: {
+    id: 1,
+    user_id: 1,
+    format: 1,
+    source: 1,
+    is_rtl: 1,
+    title: 1,
+    created_at: 1,
+  },
 });

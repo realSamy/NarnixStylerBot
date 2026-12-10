@@ -21,15 +21,22 @@ import { channelLockMiddleware } from "../middlewares/channelLock";
  * Precedence: the stored preference, then the Telegram client language, then
  * Persian. The database read happens once per session (24h), not per update.
  *
- * Updates that belong to no chat — `inline_query`, `chosen_inline_result` — have no
- * session at all: the session key is the chat id, and grammY *throws* on any read of
- * `ctx.session` when it is undefined. Those resolve straight from D1 on every update
- * instead. An inline query arrives per keystroke, so that is one primary-key read
- * each; keying the session by user instead would avoid it, but would also change
- * what a session means in group chats.
+ * Only a private chat caches the language in the session, because only there is
+ * the session (keyed by chat id) one person's:
+ *
+ *  - Updates that belong to no chat — `inline_query`, `chosen_inline_result` — have
+ *    no session at all, and grammY *throws* on any read of `ctx.session` when its
+ *    key is undefined.
+ *  - In a group the session is shared by every member, so caching there would hand
+ *    the whole group, for 24 hours, the language of whoever spoke first.
+ *
+ * Both resolve straight from D1 on every update instead. That is one primary-key
+ * read per inline keystroke, and per group command (privacy mode delivers little
+ * else). Keying the session by user would avoid it, but would also change what a
+ * session means everywhere else.
  */
 async function resolveLanguage(ctx: MyContext): Promise<void> {
-  if (ctx.chatId === undefined) {
+  if (ctx.chat?.type !== "private") {
     ctx._ = getTranslator(await lookupLanguage(ctx));
     return;
   }

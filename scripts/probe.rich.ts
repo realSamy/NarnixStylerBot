@@ -147,6 +147,35 @@ const CASES: Case[] = [
   { id: "btn_callback", question: "callback button in content", message: html('<p>x <tg-button type="callback_data" data="probe">tap</tg-button></p>') },
   { id: "btn_callback_nodata", question: "callback button without data", message: html('<p>x <tg-button type="callback_data">tap</tg-button></p>') },
 
+  // --- Serializer strategy: how re-injected client formatting behaves (Styler §3.1).
+  { id: "ser_html_newlines", question: "html mode: are raw newlines kept?", message: html("line1\nline2\n\npara2") },
+  { id: "ser_md_bold_heading_out", question: "tag outside the heading marker", message: md("# <b>Title</b>\n\ntext") },
+  { id: "ser_md_bold_heading_in", question: "tag wrapping the heading marker", message: md("<b># Title</b>\n\ntext") },
+  { id: "ser_md_bold_lines", question: "inline tag across a single newline", message: md("<b>line1\nline2</b> end") },
+  { id: "ser_md_bold_paras", question: "inline tag across a blank line", message: md("<b>p1\n\np2</b> end") },
+  { id: "ser_md_bold_list", question: "tag outside list markers", message: md("- <b>one</b>\n- <b>two</b>") },
+  { id: "ser_md_nested_md", question: "markdown inside an inline tag", message: md("<b>`code` and *it*</b>") },
+  { id: "ser_md_code_newline", question: "backtick span across a newline", message: md("`a\nb` end") },
+  { id: "ser_md_code_ticks", question: "double-backtick span containing a backtick", message: md("`` a`b `` end") },
+  { id: "ser_md_link_amp", question: "<a href> with & and _ inside markdown", message: md('<a href="https://t.me/a_b?x=1&amp;y=2">link</a>') },
+  { id: "ser_md_mention", question: "tg://user mention via <a> in markdown", message: md('<a href="tg://user?id=777000">telegram</a>') },
+  { id: "ser_md_emoji", question: "<tg-emoji> in markdown", message: md('<tg-emoji emoji-id="5368324170671202286">👍</tg-emoji> ok') },
+  { id: "ser_md_time", question: "<tg-time> in markdown", message: md('<tg-time unix="1647531900" format="wDT">x</tg-time>') },
+  { id: "ser_md_quote_tag", question: "inline tag inside > quote lines", message: md("> <b>quoted bold</b>\n> line2") },
+  { id: "ser_md_expandable", question: "<blockquote expandable> with <br> in markdown", message: md("before\n\n<blockquote expandable>line1<br>line2<br><b>line3</b></blockquote>\n\nafter") },
+  { id: "ser_md_pre_tilde", question: "~~~ fence containing ```", message: md("~~~js\nconst s = '```';\n~~~") },
+
+  // --- Line breaks: a single "\n" is a soft break (rendered as a space) in markdown.
+  { id: "brk_spaces", question: "hard break: two trailing spaces", message: md("a  \nb") },
+  { id: "brk_backslash", question: "hard break: trailing backslash", message: md("a\\\nb") },
+  { id: "brk_br", question: "hard break: inline <br>", message: md("a<br>b") },
+  { id: "brk_quote", question: "two-space breaks inside a > quote", message: md("> a  \n> b") },
+  { id: "brk_table", question: "two-space breaks on table rows", message: md("| a | b |  \n|---|---|  \n| 1 | 2 |  ") },
+  { id: "brk_list", question: "two-space breaks on list items + lazy line", message: md("- a  \n- b  \ncontinued") },
+  { id: "brk_setext", question: "two-space break before a setext underline", message: md("Title  \n===") },
+  { id: "brk_heading_after", question: "paragraph line, then a # heading", message: md("intro  \n# Heading  \nbody") },
+  { id: "brk_html_br", question: "html mode: <br>", message: html("a<br>b<br/>c") },
+
   // --- The inline path, via savePreparedInlineMessage.
   { id: "inl_plain", via: "inline", question: "inline control — plain markdown accepted?", message: md("**inline** works") },
   { id: "inl_http_media", via: "inline", question: "external media in InputRichMessageContent", message: md(`text\n\n![](${IMAGE})`) },

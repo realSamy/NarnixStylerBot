@@ -5,10 +5,10 @@ and a wizard that writes a row. Every step below is one the compiler or one of t
 gates will ask for, in roughly this order.
 
 **1. Migration.** A new numbered file; never edit one that has been applied. (The
-next free number here is `0006` — `0005` is taken by the ticket removal.)
+next free number here is `0007` — `0006` is the Styler's `styles` table.)
 
 ```sql
--- migrations/0006_notes.sql
+-- migrations/0007_notes.sql
 CREATE TABLE IF NOT EXISTS notes
 (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -80,3 +80,27 @@ export interface ConversationRow {
   data: string; // JSON-serialised VersionedState<ConversationData>
   updated_at: string;
 }
+
+/**
+ * The container a style's `source` is sent in: `InputRichMessage.markdown` or `.html`.
+ * Markdown unless the user asked for HTML with `/rich html`.
+ */
+export type StyleFormat = "markdown" | "html";
+
+/**
+ * A rich message the Styler sent, kept so its Share button can be answered
+ * (`migrations/0006_styles.sql`).
+ */
+export interface Style {
+  /** 12-character random token: the inline query text and the inline result id. */
+  id: string;
+  /** Whoever triggered the conversion — the only account the inline answer serves. */
+  user_id: number;
+  format: StyleFormat;
+  /** Exactly what is sent as the rich message's markdown/html. */
+  source: string;
+  is_rtl: SQLiteBoolean;
+  /** Plain first line, at most 64 characters — the inline article's title. */
+  title: string;
+  created_at: string;
+}

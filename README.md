@@ -18,6 +18,12 @@ twenty minutes, including the two steps that fail quietly: inline mode in
 
 ## What's in the box
 
+- **The Styler.** Send the bot Markdown or HTML — a message, or a `.md`/`.txt` file —
+  and it answers with a Telegram rich message: headings, lists, tables, quotes,
+  formulas. In groups, `/rich` as a reply does the same. Each result has a Share
+  button that posts it to any chat through inline mode, for its owner only. Rich
+  messages are a paid feature for user accounts; a bot can send them to anyone.
+  Lives in `src/modules/styler/`.
 - **A module system.** A feature is a `BotModule`: an id, a grammY `Composer`, and
   optionally a list of wizards. Registered in one place, in an order that is
   documented and enforced. [docs/adding-a-module.md](docs/adding-a-module.md) walks
@@ -64,7 +70,7 @@ src/
   poll.ts         the long-polling entry point, for `pnpm poll`
   core/           bot assembly, module registry, wizard helpers, the data layer
     db/           model.ts (the typed repo() builder), models.ts, repositories/
-  modules/        start · language · admin — one directory per feature
+  modules/        start · language · styler · admin — one directory per feature
   jobs/           cron work: the broadcast drain
   middlewares/    the channel lock
   types/          env bindings, the context flavor, row types, the key union
@@ -97,6 +103,7 @@ subgraph group_features["Bot Features"]
   direction TB
   node_start_module["Start Module<br/>[index.ts]"]
   node_language_module["Language Module<br/>[index.ts]"]
+  node_styler_module["Styler Module<br/>[index.ts]"]
   node_admin_module["Admin Module<br/>[index.ts]"]
   node_wizard_runtime["Wizard Runtime<br/>[wizard.ts]"]
   node_i18n["Translation Service<br/>[i18n.ts]"]
@@ -134,6 +141,7 @@ node_bot_assembly -->|"mounts middleware"| node_channel_gate
 
 node_module_registry -->|"dispatches routes"| node_start_module
 node_module_registry -->|"dispatches routes"| node_language_module
+node_module_registry -->|"dispatches routes"| node_styler_module
 node_module_registry -->|"dispatches routes"| node_admin_module
 
 %% =========================
@@ -173,6 +181,7 @@ node_channel_gate -.->|"checks membership"| node_telegram_api
 
 node_start_module -->|"renders menus"| node_telegram_api
 node_language_module -->|"renders language"| node_telegram_api
+node_styler_module -->|"sends rich messages, answers inline"| node_telegram_api
 node_admin_module -->|"renders controls"| node_telegram_api
 
 %% =========================
@@ -199,6 +208,7 @@ click node_error_handler "src/core/errorHandler.ts"
 
 click node_start_module "src/modules/start/index.ts"
 click node_language_module "src/modules/language/index.ts"
+click node_styler_module "src/modules/styler/index.ts"
 click node_admin_module "src/modules/admin/index.ts"
 click node_wizard_runtime "src/core/wizard.ts"
 click node_i18n "src/utils/i18n.ts"
@@ -224,7 +234,7 @@ classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
 classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
 
 class node_worker_entry,node_bot_assembly,node_module_registry,node_channel_gate,node_error_handler,node_telegram_user toneBlue
-class node_start_module,node_language_module,node_admin_module,node_wizard_runtime,node_i18n toneAmber
+class node_start_module,node_language_module,node_styler_module,node_admin_module,node_wizard_runtime,node_i18n toneAmber
 class node_d1,node_db_repositories,node_conversation_storage,node_kv_sessions,node_telegram_api toneMint
 class node_job_dispatcher,node_broadcast_drain toneRose
 class node_cron_trigger toneIndigo
