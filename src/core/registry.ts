@@ -5,7 +5,6 @@ import { BotModule, ConversationSpec } from "./module";
 import { StartModule } from "../modules/start";
 import { LanguageModule } from "../modules/language";
 import { AdminModule } from "../modules/admin";
-import { TicketModule } from "../modules/ticket";
 
 export class ModuleRegistry {
   private modules: Map<string, BotModule> = new Map();
@@ -27,7 +26,6 @@ export class ModuleRegistry {
   constructor() {
     this.register(StartModule);
     this.register(LanguageModule);
-    this.register(TicketModule);
     this.register(AdminModule);
   }
 

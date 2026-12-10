@@ -166,13 +166,12 @@ export async function showMainMenu(ctx: MyContext, isEdit = false): Promise<void
   // 4. Build Main Menu Keyboard
   //
   // This is the one place a new bot almost always has to edit, so it is kept deliberately
-  // thin: the three rows below are the ones every module in the base actually handles.
-  // Add your feature entry points above the share row and keep support/language last —
+  // thin: the rows below are the ones every module in the base actually handles.
+  // Add your feature entry points above the share row and keep language last —
   // users learn menu positions, and a settings row that moves between releases is worse
   // than one that is slightly out of the way.
   const keyboard = new InlineKeyboard()
       .url(ctx._("main_menu.share_referral"), shareUrl).row()
-      .text(ctx._("main_menu.support"), "user_support")
       // Handled by the language module, not this one. A user whose Telegram client
       // reports a language the bot has no copy for silently lands on the default,
       // so there has to be a way to change it from inside the bot.

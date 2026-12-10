@@ -14,8 +14,6 @@ import {
   Admin,
   Broadcast,
   ConversationRow,
-  Ticket,
-  TicketMessage,
   User,
 } from "../../types/database";
 import { defineModel } from "./model";
@@ -34,8 +32,6 @@ export const Users = defineModel<User>({
     referral: 1,
     created_at: 1,
     blocked_at: 1,
-    simple_messages_at: 1,
-    style_hint_at: 1,
   },
 });
 
@@ -44,44 +40,6 @@ export const Admins = defineModel<Admin>({
   table: "admins",
   key: "user_id",
   columns: { user_id: 1, added_by: 1, created_at: 1 },
-});
-
-/** Support tickets (`tickets`). */
-export const Tickets = defineModel<Ticket>({
-  table: "tickets",
-  key: "id",
-  columns: {
-    id: 1,
-    user_id: 1,
-    subject: 1,
-    status: 1,
-    user_topic_id: 1,
-    owner_topic_id: 1,
-    created_at: 1,
-    updated_at: 1,
-  },
-  // Every status or topic change to a ticket bumps `updated_at`. Five
-  // handwritten UPDATEs used to remember that column each time; the layer
-  // now does it for all of them, including the sixth.
-  touch: "updated_at",
-});
-
-/** Messages within a ticket (`ticket_messages`). */
-export const TicketMessages = defineModel<TicketMessage>({
-  table: "ticket_messages",
-  key: "id",
-  columns: {
-    id: 1,
-    ticket_id: 1,
-    sender_id: 1,
-    sender_role: 1,
-    user_msg_id: 1,
-    owner_msg_id: 1,
-    content_type: 1,
-    preview: 1,
-    delivered_at: 1,
-    created_at: 1,
-  },
 });
 
 /**

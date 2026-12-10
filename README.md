@@ -13,7 +13,7 @@ how you size the batches. Those answers are already wired in here, and the comme
 say why each one is the way it is.
 
 **Getting started: [docs/setup.md](docs/setup.md)** — zero to a running bot in about
-twenty minutes, including the two steps that fail quietly: forum topic mode in
+twenty minutes, including the two steps that fail quietly: inline mode in
 @BotFather, and the placeholder ids in `wrangler.jsonc`.
 
 ## What's in the box
@@ -30,11 +30,6 @@ twenty minutes, including the two steps that fail quietly: forum topic mode in
   log (not KV — `src/core/conversationStorage.ts` explains why), a 30-minute idle
   timeout, and typed prompt helpers (`askText`, `askInt`, `askChoice`, `confirm`) in
   `src/core/wizard.ts`.
-- **A ticket system on forum topics.** Each ticket is a thread in the user's private
-  chat and a matching thread in the owner's, relayed both ways. Every relayed message
-  is recorded, so a message sent while one side has minimized their thread is
-  delivered when it reopens instead of being dropped. Needs topic mode enabled on
-  the bot.
 - **An admin panel.** User lookup with a balance lever, admin add and remove, and a
   broadcast composer — all of it behind a single `composer.filter(isAdmin)`.
 - **Broadcasts that actually finish.** The wizard only queues a row. A cron trigger
@@ -58,7 +53,7 @@ pnpm db:migrate                  # the local D1; needs no Cloudflare credentials
 pnpm poll                        # the bot, long polling — the normal dev loop
 ```
 
-The rest — @BotFather's topic-mode toggle, the D1 and KV ids in `wrangler.jsonc`,
+The rest — @BotFather's inline-mode toggle, the D1 and KV ids in `wrangler.jsonc`,
 Worker secrets, the webhook — is in [docs/setup.md](docs/setup.md), in order.
 
 ## How it fits together
@@ -69,7 +64,7 @@ src/
   poll.ts         the long-polling entry point, for `pnpm poll`
   core/           bot assembly, module registry, wizard helpers, the data layer
     db/           model.ts (the typed repo() builder), models.ts, repositories/
-  modules/        start · language · ticket · admin — one directory per feature
+  modules/        start · language · admin — one directory per feature
   jobs/           cron work: the broadcast drain
   middlewares/    the channel lock
   types/          env bindings, the context flavor, row types, the key union
@@ -102,7 +97,6 @@ subgraph group_features["Bot Features"]
   direction TB
   node_start_module["Start Module<br/>[index.ts]"]
   node_language_module["Language Module<br/>[index.ts]"]
-  node_ticket_module["Ticket Module<br/>[index.ts]"]
   node_admin_module["Admin Module<br/>[index.ts]"]
   node_wizard_runtime["Wizard Runtime<br/>[wizard.ts]"]
   node_i18n["Translation Service<br/>[i18n.ts]"]
@@ -111,7 +105,6 @@ end
 subgraph group_persistence["State Layer"]
   direction TB
   node_db_repositories["Core Repositories"]
-  node_ticket_repo["Ticket Repository<br/>[repo.ts]"]
   node_conversation_storage["Conversation Storage"]
   node_d1[("D1 Database")]
   node_kv_sessions[("KV Sessions<br/>[kvStorage.ts]")]
@@ -141,7 +134,6 @@ node_bot_assembly -->|"mounts middleware"| node_channel_gate
 
 node_module_registry -->|"dispatches routes"| node_start_module
 node_module_registry -->|"dispatches routes"| node_language_module
-node_module_registry -->|"dispatches routes"| node_ticket_module
 node_module_registry -->|"dispatches routes"| node_admin_module
 
 %% =========================
@@ -153,8 +145,6 @@ node_start_module -->|"upserts users"| node_db_repositories
 node_language_module -->|"updates language"| node_db_repositories
 node_language_module -->|"changes translator"| node_i18n
 
-node_ticket_module -->|"reads tickets"| node_ticket_repo
-node_ticket_module -->|"relays messages"| node_telegram_api
 
 node_admin_module -->|"starts wizards"| node_wizard_runtime
 node_admin_module -->|"manages records"| node_db_repositories
@@ -163,7 +153,6 @@ node_admin_module -->|"manages records"| node_db_repositories
 %% State
 %% =========================
 
-node_ticket_repo -->|"reads / writes"| node_d1
 node_wizard_runtime -->|"replays state"| node_conversation_storage
 node_conversation_storage -->|"stores logs"| node_d1
 
@@ -210,13 +199,11 @@ click node_error_handler "src/core/errorHandler.ts"
 
 click node_start_module "src/modules/start/index.ts"
 click node_language_module "src/modules/language/index.ts"
-click node_ticket_module "src/modules/ticket/index.ts"
 click node_admin_module "src/modules/admin/index.ts"
 click node_wizard_runtime "src/core/wizard.ts"
 click node_i18n "src/utils/i18n.ts"
 
 click node_db_repositories "https://github.com/realsamy/narnix/tree/main/src/core/db/repositories"
-click node_ticket_repo "src/modules/ticket/repo.ts"
 click node_conversation_storage "src/core/conversationStorage.ts"
 click node_kv_sessions "src/utils/kvStorage.ts"
 
@@ -237,8 +224,8 @@ classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
 classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
 
 class node_worker_entry,node_bot_assembly,node_module_registry,node_channel_gate,node_error_handler,node_telegram_user toneBlue
-class node_start_module,node_language_module,node_ticket_module,node_admin_module,node_wizard_runtime,node_i18n toneAmber
-class node_d1,node_db_repositories,node_ticket_repo,node_conversation_storage,node_kv_sessions,node_telegram_api toneMint
+class node_start_module,node_language_module,node_admin_module,node_wizard_runtime,node_i18n toneAmber
+class node_d1,node_db_repositories,node_conversation_storage,node_kv_sessions,node_telegram_api toneMint
 class node_job_dispatcher,node_broadcast_drain toneRose
 class node_cron_trigger toneIndigo
 ```
@@ -302,9 +289,6 @@ A few things the base keeps on purpose, where the call is yours:
 - **Persian is the fallback language.** A Telegram client language the bot does not
   ship copy for lands on `fa`, and `en.json` is allowed to be partial. Flip the
   precedence in `src/utils/i18n.ts` if your bot is English-first.
-- **Tickets need topic mode** enabled for the bot in @BotFather. Without it the flow
-  degrades with a clear message rather than breaking — which also makes it easy to
-  miss that the feature is off.
 
 ## Using this as a template
 

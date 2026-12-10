@@ -1,5 +1,5 @@
 /**
- * Row shapes for the tables in `migrations/0001_baseline.sql`.
+ * Row shapes for the tables created by `migrations/`.
  *
  * These are hand-maintained: D1 has no codegen step, so a column added by a migration
  * must be added here too or `first<T>()` will hand you a type that quietly lies. When you
@@ -10,32 +10,6 @@
  * SQLite boolean representation in Cloudflare D1 (0 = false, 1 = true)
  */
 export type SQLiteBoolean = 0 | 1;
-
-/**
- * Lifecycle states for a support ticket
- */
-export type TicketStatus = "open" | "pending_admin" | "pending_user" | "closed";
-
-/**
- * Who authored a given ticket message. Matches the values actually written to
- * `ticket_messages.sender_role` — the ticket system is owner-only, so the
- * non-user side is the owner, not a generic admin.
- */
-export type TicketMessageSender = "user" | "owner";
-
-/**
- * Telegram content types the ticket system knows how to relay
- */
-export type TicketMessageContentType =
-  | "text"
-  | "photo"
-  | "document"
-  | "video"
-  | "voice"
-  | "audio"
-  | "sticker"
-  | "video_note"
-  | "animation";
 
 // ============================================================================
 // Database Tables
@@ -55,15 +29,6 @@ export interface User {
   created_at: string; // ISO 8601 string / SQLite DATETIME
   /** Set when Telegram reported the user blocked the bot; NULL = reachable */
   blocked_at: string | null;
-  /**
-   * Set when this reader asked for plain text instead of rich blocks; NULL = rich.
-   *
-   * Their own escape hatch for a Telegram client too old to render a rich message —
-   * a failure the bot cannot detect, because the send succeeds either way.
-   */
-  simple_messages_at: string | null;
-  /** Set when the one-time "not displaying properly?" notice was sent; NULL = not yet */
-  style_hint_at: string | null;
 }
 
 /**
@@ -75,42 +40,6 @@ export interface User {
 export interface Admin {
   user_id: number;
   added_by: number | null;
-  created_at: string;
-}
-
-/**
- * A support ticket conversation between a user and the owner
- */
-export interface Ticket {
-  id: number;
-  user_id: number;
-  subject: string;
-  status: TicketStatus;
-  user_topic_id: number | null;
-  owner_topic_id: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-/**
- * A single message within a ticket's conversation history
- */
-export interface TicketMessage {
-  id: number;
-  ticket_id: number;
-  sender_id: number;
-  sender_role: TicketMessageSender;
-  user_msg_id: number | null;
-  owner_msg_id: number | null;
-  /** Which Telegram content the message carried; NULL-safe default is `'text'`. */
-  content_type: TicketMessageContentType;
-  /** Text or caption, trimmed to a preview length. NULL for uncaptioned media. */
-  preview: string | null;
-  /**
-   * When the recipient's topic actually received a copy. NULL = still owed to them,
-   * which is what the reopen-flush queries look for.
-   */
-  delivered_at: string | null;
   created_at: string;
 }
 

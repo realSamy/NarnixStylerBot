@@ -52,19 +52,36 @@ export function installConversations(
   env: Env,
   specs: ConversationSpec[],
 ): void {
+  // Only updates that belong to a chat. A wizard is a dialogue in one chat, so a
+  // chatless update (`inline_query`, `chosen_inline_result`) can neither enter nor
+  // advance one — and letting it through costs two things:
+  //
+  //  - The wrappers below read `ctx.session`, which *throws* when there is no chat
+  //    (the session key is the chat id). `ctx.session?.lang` does not help: the
+  //    getter is what throws, not a property of `undefined`.
+  //  - The plugin computes its storage key as `prefix + getStorageKey(ctx)`, and
+  //    `"" + undefined` is the string `"undefined"`, so its own no-key guard never
+  //    fires and every inline query — one per keystroke — would read a replay log
+  //    stored under that literal key.
+  //
+  // The consequence for handlers: `ctx.conversation` does not exist on chatless
+  // updates, even though `MyContext` types it as present. Inline handlers have no
+  // reason to touch it.
+  const chatScoped = bot.filter((ctx) => ctx.chatId !== undefined);
+
   // NOTE: this middleware reads the conversation store on *every* update, not just
   // updates that involve a wizard (`plugin.js`: `const state = await
   // storage.read() ?? {}` runs unconditionally). That is one extra D1 lookup per
   // update, by primary key. Writes are conditional and only happen when a
   // conversation is actually entered or advanced.
-  bot.use(
+  chatScoped.use(
     conversations<MyContext, MyConversationContext>({
       storage: d1ConversationStorage(env.DB),
     }),
   );
 
   for (const spec of specs) {
-    bot.use(async (ctx, next) => {
+    chatScoped.use(async (ctx, next) => {
       const lang = ctx.session?.lang || "fa";
 
       const middleware = createConversation<MyContext, MyConversationContext>(

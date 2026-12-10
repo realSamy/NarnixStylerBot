@@ -4,7 +4,7 @@ import { Env } from "../types";
 import { ModuleRegistry } from "./registry";
 import { installConversations } from "./conversations";
 import { defaultParseMode } from "./parseMode";
-import { getTranslator, getUserLanguage, normalizeLanguage } from "../utils/i18n";
+import { getTranslator, getUserLanguage, normalizeLanguage, SupportedLanguage } from "../utils/i18n";
 import { kvStorage } from "../utils/kvStorage";
 import errorHandler from "./errorHandler";
 import { channelLockMiddleware } from "../middlewares/channelLock";
@@ -20,19 +20,36 @@ import { channelLockMiddleware } from "../middlewares/channelLock";
  *
  * Precedence: the stored preference, then the Telegram client language, then
  * Persian. The database read happens once per session (24h), not per update.
+ *
+ * Updates that belong to no chat — `inline_query`, `chosen_inline_result` — have no
+ * session at all: the session key is the chat id, and grammY *throws* on any read of
+ * `ctx.session` when it is undefined. Those resolve straight from D1 on every update
+ * instead. An inline query arrives per keystroke, so that is one primary-key read
+ * each; keying the session by user instead would avoid it, but would also change
+ * what a session means in group chats.
  */
 async function resolveLanguage(ctx: MyContext): Promise<void> {
+  if (ctx.chatId === undefined) {
+    ctx._ = getTranslator(await lookupLanguage(ctx));
+    return;
+  }
+
   if (!ctx.session.lang) {
-    const userId = ctx.from?.id;
-
-    // A user with no row yet is mid-`/start`; `language_code` is the only signal
-    // available, and `ensureUser` is about to persist the same derivation.
-    const stored = userId ? await getUserLanguage(ctx.env.DB, userId).catch(() => null) : null;
-
-    ctx.session.lang = stored ?? normalizeLanguage(ctx.from?.language_code);
+    ctx.session.lang = await lookupLanguage(ctx);
   }
 
   ctx._ = getTranslator(ctx.session.lang);
+}
+
+/** The stored preference, else the client language, else Persian. Never throws. */
+async function lookupLanguage(ctx: MyContext): Promise<SupportedLanguage> {
+  const userId = ctx.from?.id;
+
+  // A user with no row yet is mid-`/start`; `language_code` is the only signal
+  // available, and `ensureUser` is about to persist the same derivation.
+  const stored = userId ? await getUserLanguage(ctx.env.DB, userId).catch(() => null) : null;
+
+  return stored ?? normalizeLanguage(ctx.from?.language_code);
 }
 
 /**

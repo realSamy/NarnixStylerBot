@@ -37,7 +37,7 @@ describe("esc", () => {
   });
 
   it("is the reason a user-supplied `<` cannot 400 an HTML message", () => {
-    // The ticket subject is user text sent with parse_mode: "HTML".
+    // Any user-supplied text interpolated into a message sent with parse_mode: "HTML".
     const subject = "<script>alert(1)</script>";
     expect(esc(subject)).not.toContain("<");
   });

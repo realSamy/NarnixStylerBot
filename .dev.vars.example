@@ -17,7 +17,8 @@
 BOT_TOKEN=123456789:AA-replace-me
 
 # Telegram user id of the bot owner: super-admin (always an admin regardless of the
-# `admins` table) and the human side of every support ticket. Numeric, as a string.
+# `admins` table). Numeric, as a string. This account must have pressed Start in the
+# bot's chat, or anything the bot sends it fails with "chat not found".
 OWNER=000000000
 
 # --- Optional: features degrade gracefully when unset ---

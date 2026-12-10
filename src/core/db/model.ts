@@ -61,9 +61,9 @@ export interface Model<T> {
   /**
    * Auto-bumped to `CURRENT_TIMESTAMP` by `update()` / `updateWhere()`.
    *
-   * The tickets table was the motivation: five hand-written UPDATEs each had to
-   * remember `updated_at = CURRENT_TIMESTAMP`, and the sixth hand-written one
-   * was going to forget. Declaring it here puts the bookkeeping in the one
+   * The motivation was a table with five hand-written UPDATEs, each of which had
+   * to remember `updated_at = CURRENT_TIMESTAMP` — and a sixth that was going to
+   * forget. Declaring it here puts the bookkeeping in the one
    * place every write already goes through.
    */
   touch?: TouchColumn;

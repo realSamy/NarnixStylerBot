@@ -14,10 +14,6 @@ import {SupportedLanguage, TranslationPath} from "./i18n";
  * unanswered for hours and must survive a worker restart. That is a state, and
  * the session is the right place for it.
  *
- * `'ticket'` and `'replying_ticket'` are gone too: support conversations happen in
- * forum topics now, addressed by `message_thread_id`, so neither peer is ever
- * "parked" in a ticket.
- *
  * Do not add form steps here. Add a conversation.
  */
 type Step = 'idle';

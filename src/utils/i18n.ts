@@ -62,7 +62,7 @@ export function getTranslator(lang: string = "fa"): Translator {
 /**
  * Returns a translator for *another* user's language.
  *
- * A deposit approval, a ticket reply or a broadcast is written for whoever
+ * A deposit approval, a referral notice or a broadcast is written for whoever
  * receives it, not for whoever triggered it. Using `ctx._` there renders the
  * admin's language into the customer's chat — invisible to the admin, because the
  * message looks right in the copy they are reading.
