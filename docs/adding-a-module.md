@@ -1,10 +1,26 @@
 # Adding a module
 
+🌐 **English** · [فارسی](adding-a-module.fa.md) · [README](../README.md)
+
 A complete feature, end to end: a "notes" module with a menu button, a list screen,
 and a wizard that writes a row. Every step below is one the compiler or one of the
 gates will ask for, in roughly this order.
 
-**1. Migration.** A new numbered file; never edit one that has been applied. (The
+## Contents
+
+1. [Migration](#1-migration)
+2. [The row type and the model](#2-the-row-type-and-the-model)
+3. [The module's data handlers](#3-the-modules-data-handlers)
+4. [The module](#4-the-module)
+5. [Register it](#5-register-it)
+6. [Add the copy](#6-add-the-copy)
+7. [Add the entry point](#7-add-the-entry-point)
+8. [Bump `CONVERSATION_DATA_VERSION`](#8-bump-conversation_data_version)
+9. [Run the gates](#9-run-the-gates)
+
+## 1. Migration
+
+A new numbered file; never edit one that has been applied. (The
 next free number here is `0007` — `0006` is the Styler's `styles` table.)
 
 ```sql
@@ -19,7 +35,9 @@ CREATE TABLE IF NOT EXISTS notes
 );
 ```
 
-**2. The row type and the model.** `Note` in `src/types/database.d.ts`, then the model
+## 2. The row type and the model
+
+`Note` in `src/types/database.d.ts`, then the model
 in `src/core/db/models.ts` — the `columns` record must list every column, so the two
 cannot drift:
 
@@ -40,7 +58,9 @@ export const Notes = defineModel<Note>({
 });
 ```
 
-**3. The module's data handlers**, in `src/modules/notes/repo.ts`. The table belongs to
+## 3. The module's data handlers
+
+They go in `src/modules/notes/repo.ts`. The table belongs to
 this module alone, so its queries live here and nowhere else — `pnpm check:layer`
 fails the build if SQL turns up in `index.ts`:
 
@@ -66,7 +86,9 @@ export function recentNotes(db: D1Database, userId: number): Promise<Note[]> {
 }
 ```
 
-**4. The module**, in `src/modules/notes/index.ts` — handlers, no SQL:
+## 4. The module
+
+In `src/modules/notes/index.ts`: handlers, no SQL.
 
 ```ts
 import { Composer, InlineKeyboard } from "grammy";
@@ -136,7 +158,9 @@ export const NotesModule: BotModule = {
 };
 ```
 
-**5. Register it** in `src/core/registry.ts`, between `StartModule` and `AdminModule`:
+## 5. Register it
+
+In `src/core/registry.ts`, between `StartModule` and `AdminModule`:
 
 ```ts
 import { NotesModule } from "../modules/notes";
@@ -147,7 +171,9 @@ this.register(NotesModule);   // <-- here
 this.register(AdminModule);
 ```
 
-**6. Add the copy** to both `src/locales/fa.json` and `src/locales/en.json`:
+## 6. Add the copy
+
+Add it to both `src/locales/fa.json` and `src/locales/en.json`:
 
 ```json
 "notes": {
@@ -160,19 +186,25 @@ this.register(AdminModule);
 }
 ```
 
-**7. Add the entry point** to the main menu in `src/modules/start/utils.ts` — one
-`.text(ctx._("notes.button"), "notes_open")` above the share row. Language stays
+## 7. Add the entry point
+
+Add it to the main menu in `src/modules/start/utils.ts`: one
+`.text(ctx._("notes.button"), "notes_open")` above the language row. Language stays
 last: users learn menu positions, and a settings row that moves between releases
 is worse than one that is slightly out of the way.
 
-**8. Bump `CONVERSATION_DATA_VERSION`** in `src/core/conversationStorage.ts` if you
+## 8. Bump `CONVERSATION_DATA_VERSION`
+
+Do this in `src/core/conversationStorage.ts` if you
 edited an *existing* wizard. The plugin replays a wizard's builder function from the
 top on every update; if the code changes while someone is halfway through, the
 recording and the code disagree and the replay desynchronises. Bumping the version
 makes the plugin discard in-flight state instead, which trades "a few users restart a
 form" for "no user hits a corrupted replay". A brand-new wizard needs no bump.
 
-**9. Run the gates**: `pnpm db:migrate`, then
+## 9. Run the gates
+
+Run `pnpm db:migrate`, then
 `pnpm typecheck && pnpm check:i18n && pnpm smoke:wizards`.
 
 Then add a section to `scripts/smoke.wizards.ts` for the new wizard. Its header lists

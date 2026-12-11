@@ -1,5 +1,7 @@
 # Narnix Styler Bot
 
+🌐 **English** · [فارسی](README.fa.md)
+
 Write in Markdown or HTML, get back a Telegram **rich message**: real headings,
 tables, lists, quotes, code blocks and formulas, then share it to any chat.
 
@@ -8,6 +10,25 @@ tables, lists, quotes, code blocks and formulas, then share it to any chat.
 Rich messages are a paid feature when you send them from your own account. Bots can
 send them freely. This bot sends them for you: you write the text, it posts the rich
 version, and its Share button lets you drop it into any chat through inline mode.
+
+The bot speaks **English and Persian**. It follows your Telegram app's language, and
+`/language` switches it. The documentation is available in both languages too: see
+[Documentation](#documentation).
+
+## Contents
+
+- [How to use it](#how-to-use-it)
+- [What you can write](#what-you-can-write)
+- [Limits](#limits)
+- [What the bot stores](#what-the-bot-stores)
+- [Running your own](#running-your-own)
+  - [1. Create the bot](#1-create-the-bot)
+  - [2. Run it locally](#2-run-it-locally)
+  - [3. Deploy it](#3-deploy-it)
+  - [Admin panel](#admin-panel)
+- [Under the hood](#under-the-hood)
+- [Documentation](#documentation)
+- [License](#license)
 
 ## How to use it
 
@@ -83,7 +104,7 @@ convert it again, which makes a new message.
 ## Running your own
 
 It runs on Cloudflare Workers (the free plan is enough), with D1 for storage and KV
-for sessions. You need Node 20+, pnpm, a Telegram bot token, and, to deploy, a
+for sessions. You need Node 22+, pnpm, a Telegram bot token, and, to deploy, a
 Cloudflare account. [docs/setup.md](docs/setup.md) has the long version of every step
 below, including how to check that each one worked.
 
@@ -219,8 +240,22 @@ pnpm smoke:wizards   # needs `pnpm db:migrate` first
 ```
 
 Built on [Narnix](https://github.com/realSamy/narnix), a template for Telegram bots
-on Cloudflare Workers. [docs/adding-a-module.md](docs/adding-a-module.md) shows how
-to add a feature of your own.
+on Cloudflare Workers.
+
+## Documentation
+
+Every guide is maintained in English and Persian, with the same structure and section
+anchors, so a link to a section works in either language.
+
+| Guide | What it covers | English | فارسی |
+| --- | --- | --- | --- |
+| Setup | From a new bot token to a deployed Worker, with checks for each step | [setup.md](docs/setup.md) | [setup.fa.md](docs/setup.fa.md) |
+| Adding a module | A complete feature, end to end: migration, data layer, handlers, wizard, copy | [adding-a-module.md](docs/adding-a-module.md) | [adding-a-module.fa.md](docs/adding-a-module.fa.md) |
+| Translations | How user-facing text is stored, typed and audited | [i18n.md](docs/i18n.md) | [i18n.fa.md](docs/i18n.fa.md) |
+
+The bot's own interface text lives in `src/locales/`: `fa.json` defines the full key
+set, and `en.json` translates it. Adding a language is one more JSON file. See the
+translations guide.
 
 ## License
 
