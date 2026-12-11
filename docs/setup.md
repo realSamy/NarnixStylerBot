@@ -1,11 +1,30 @@
 # Setup
 
+🌐 **English** · [فارسی](setup.fa.md) · [README](../README.md)
+
 Zero to a running bot. Roughly 20 minutes, most of it waiting on Cloudflare and
 @BotFather.
 
 Two steps in here are easy to miss and both fail quietly rather than loudly: enabling
 inline mode for your bot ([step 2](#2-create-the-bot-in-botfather)), and replacing
 the placeholder resource ids in `wrangler.jsonc` ([step 3](#3-create-the-d1-database-and-kv-namespace)).
+
+## Contents
+
+1. [Prerequisites](#1-prerequisites)
+2. [Create the bot in @BotFather](#2-create-the-bot-in-botfather)
+   - [Inline mode](#inline-mode)
+3. [Create the D1 database and KV namespace](#3-create-the-d1-database-and-kv-namespace)
+4. [Secrets](#4-secrets)
+   - [Locally](#locally)
+   - [In production](#in-production)
+5. [Apply migrations](#5-apply-migrations)
+   - [Verifying that migrations landed](#verifying-that-migrations-landed)
+6. [Run it](#6-run-it)
+   - [Locally: long polling](#locally-long-polling)
+   - [Deploying](#deploying)
+7. [The gates](#7-the-gates)
+   - [Not a gate: the rich-message probe](#not-a-gate-the-rich-message-probe)
 
 ## 1. Prerequisites
 
@@ -242,7 +261,7 @@ means `0005` is still pending. Swap `--local` for `--remote` to check production
 
 ## 6. Run it
 
-### Locally — long polling
+### Locally: long polling
 
 ```bash
 pnpm poll        # or pnpm poll:watch to restart on changes under src/
@@ -325,7 +344,7 @@ These five are what CI runs (`.github/workflows/ci.yml`). Run them before pushin
 - **`pnpm check:layer`** fails if SQL is prepared anywhere outside the data layer —
   `src/core/db/` for shared tables, a module's own `repo.ts` for the tables it owns.
   If it fails on your new handler, that query belongs in a repository function; see
-  "The data layer" in the README.
+  [step 3 of the module guide](adding-a-module.md#3-the-modules-data-handlers).
 - **`pnpm test`** runs the vitest suite: query construction against a recording D1
   stub, plus the wizard/i18n helpers. Needs no credentials, no migrations, no network.
 - **`pnpm smoke:wizards`** needs the local database migrated first (`pnpm db:migrate`) —
