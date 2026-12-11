@@ -82,20 +82,18 @@ convert it again, which makes a new message.
 
 ## Running your own
 
-It runs on Cloudflare Workers (free plan is enough), with D1 for storage and KV for
-sessions. You need Node 20+, pnpm, and a Cloudflare account.
+It runs on Cloudflare Workers (the free plan is enough), with D1 for storage and KV
+for sessions. You need Node 20+, pnpm, a Telegram bot token, and, to deploy, a
+Cloudflare account. [docs/setup.md](docs/setup.md) has the long version of every step
+below, including how to check that each one worked.
 
-```bash
-pnpm install
-cp .dev.vars.example .dev.vars   # BOT_TOKEN from @BotFather, your Telegram id as OWNER
-pnpm db:migrate                  # local database
-pnpm poll                        # run the bot locally, no public URL needed
-```
+### 1. Create the bot
 
-Then in [@BotFather](https://t.me/BotFather):
+In [@BotFather](https://t.me/BotFather):
 
-- `/setinline`: **required**. Without inline mode the Share button opens the chat
-  and nothing appears.
+- `/newbot`: gives you the token.
+- `/setinline`: **required**. Without inline mode the Share button opens a chat and
+  nothing appears.
 - `/setcommands`: optional, but it's how group members find `/rich`:
   ```text
   rich - Turn Markdown or HTML into a rich message
@@ -103,26 +101,83 @@ Then in [@BotFather](https://t.me/BotFather):
   start - Main menu
   ```
 
-Group privacy mode can stay on. The bot only reacts to commands in groups.
+Group privacy mode can stay on. The bot only needs commands in groups.
 
-To deploy, create the D1 database and KV namespace, put their ids in
-`wrangler.jsonc` (and the database name in the `db:*` scripts in `package.json`), and
-then:
+### 2. Run it locally
 
 ```bash
-npx wrangler d1 migrations apply <your-db-name> --remote
+pnpm install
+cp .dev.vars.example .dev.vars   # fill in BOT_TOKEN, and your Telegram id as OWNER
+pnpm db:migrate                  # creates the tables in a local database
+pnpm poll                        # runs the bot with long polling: no public URL needed
+```
+
+No Cloudflare account is involved yet. The local database and sessions live in
+`.wrangler/state`.
+
+### 3. Deploy it
+
+Set `name` at the top of `wrangler.jsonc` to your Worker's name. It becomes part of the
+URL: `https://<name>.<your-subdomain>.workers.dev`.
+
+Log in, then create the database and the session store:
+
+```bash
+npx wrangler login
+npx wrangler d1 create my-styler-db --binding DB
+npx wrangler kv namespace create SESSION_KV --binding SESSION_KV
+```
+
+`--binding` matters. The code reaches the database as `DB` and the session store as
+`SESSION_KV`, and `wrangler.jsonc` already has an entry for each, holding a placeholder
+id. When the binding name matches, wrangler fills that entry in with the new name and
+id. When it doesn't, wrangler *adds a second entry* and leaves the placeholder where it
+was, and the deploy fails.
+
+If you leave the flag out, wrangler asks instead:
+
+- *Would you like Wrangler to add it on your behalf?* Yes.
+- *What binding name would you like to use?* For the database, type `DB`. The
+  suggested default is built from the database name (`my_styler_db`), and that is
+  exactly the mismatch above. For the session store the default, `SESSION_KV`, is
+  already right.
+- *For local dev, do you want to connect to the remote resource?* No. Local
+  development should not touch production data.
+
+Either way, check that `wrangler.jsonc` still has one `d1_databases` entry and one
+`kv_namespaces` entry, with real ids. Wrangler also re-indents the file when it writes
+to it; that's harmless.
+
+Then create the tables, deploy, and give the Worker its secrets:
+
+```bash
+pnpm db:migrate:remote           # the same migrations, on the real database
 npx wrangler deploy
 npx wrangler secret put BOT_TOKEN
 npx wrangler secret put OWNER
-npx wrangler secret put WEBHOOK_SECRET
+npx wrangler secret put WEBHOOK_SECRET   # any long random string
 ```
 
-and point Telegram at the Worker with `setWebhook`, passing the same
-`WEBHOOK_SECRET` as `secret_token`. [docs/setup.md](docs/setup.md) walks through every
-step, including how to check each one worked.
+`.dev.vars` is only read locally. The deployed Worker gets its values from these
+secrets.
 
-As the owner you also get an admin panel (`/admin`): user lookup, adding admins, and
-broadcasts to everyone who has started the bot.
+Finally, tell Telegram where to send updates, using the same `WEBHOOK_SECRET`:
+
+```bash
+curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<name>.<your-subdomain>.workers.dev&secret_token=<WEBHOOK_SECRET>"
+```
+
+Send the bot a message. If nothing comes back, `npx wrangler tail` shows the Worker's
+logs live, including any secret it found missing.
+
+Running `pnpm poll` with the same token while the webhook is set fails with
+"Conflict": a bot gets its updates one way or the other. Use a second bot for local
+development, or call `deleteWebhook` first and set it again afterwards.
+
+### Admin panel
+
+The account in `OWNER` gets `/admin`: user lookup, adding admins, and broadcasts to
+everyone who has started the bot.
 
 ## Under the hood
 

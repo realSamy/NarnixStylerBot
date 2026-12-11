@@ -79,35 +79,47 @@ if you want `chosen_inline_result` updates, e.g. to count shares.
 ## 3. Create the D1 database and KV namespace
 
 ```bash
-npx wrangler d1 create narnix-db
-npx wrangler kv namespace create SESSION_KV
+npx wrangler d1 create my-styler-db --binding DB
+npx wrangler kv namespace create SESSION_KV --binding SESSION_KV
 ```
 
-Each command prints an id. Paste them into `wrangler.jsonc`, replacing the two
-placeholders:
+The database name (`my-styler-db`) is yours to choose. The binding names are not: the
+code refers to `DB` and `SESSION_KV` through `src/types/index.d.ts`, and
+`wrangler.jsonc` already has one entry for each, holding a placeholder id.
+
+With `--binding`, wrangler writes the result into the config itself, without asking.
+It looks for an entry with the same `binding`:
+
+- **Found:** that entry gets the new `database_name` / `database_id` (or `id`). Its
+  other fields, such as `migrations_dir`, are kept.
+- **Not found:** a *new* entry is appended, and the placeholder entry stays as it was.
+  The bot keeps reading the placeholder, and `wrangler deploy` fails on it.
+
+Without the flag, wrangler asks the same thing interactively:
+
+| Prompt | Answer |
+| --- | --- |
+| Would you like Wrangler to add it on your behalf? | Yes |
+| What binding name would you like to use? | `DB` for the database. The default is the database name made into an identifier (`my_styler_db`), which appends a second entry. For KV the default is the namespace name, so `SESSION_KV` is already right. |
+| For local dev, do you want to connect to the remote resource instead of a local resource? | No. `pnpm poll` and the smoke test write to the database. |
+
+If you answer No to the first question, wrangler prints the snippet instead. Copy the
+id into the matching entry by hand:
 
 | Field in `wrangler.jsonc` | Placeholder to replace | Comes from |
 | --- | --- | --- |
 | `d1_databases[0].database_id` | `REPLACE_WITH_YOUR_D1_DATABASE_ID` | `wrangler d1 create` |
 | `kv_namespaces[0].id` | `REPLACE_WITH_YOUR_KV_NAMESPACE_ID` | `wrangler kv namespace create` |
 
-Leave the `binding` values (`DB`, `SESSION_KV`) alone — the code refers to them by those
-names through `src/types/index.d.ts`.
+Afterwards, `wrangler.jsonc` should have exactly one `d1_databases` entry (`DB`) and
+one `kv_namespaces` entry (`SESSION_KV`), both with real ids. Writing to the file also
+re-indents it. That is cosmetic.
 
-Two other names in that file are yours to change, if you want to:
+The `db:*` scripts in `package.json` pass the binding (`DB`) to wrangler, not the
+database name, so they keep working whatever you call the database.
 
-- `name` — the Worker's name, which becomes part of its `*.workers.dev` hostname.
-- `d1_databases[0].database_name` — currently `narnix-db`. **If you rename it, also
-  rename it in the three `db:*` scripts in `package.json`**, which pass the database
-  *name* (not the binding) to wrangler:
-
-  ```
-  "db:migrate":        "wrangler d1 migrations apply narnix-db --local"
-  "db:migrate:remote": "wrangler d1 migrations apply narnix-db --remote"
-  "db:migrations":     "wrangler d1 migrations list narnix-db --remote"
-  ```
-
-  The two must match or the migration scripts will not find the database.
+Also set `name` at the top of `wrangler.jsonc`: it is the Worker's name, and becomes
+part of its `*.workers.dev` hostname.
 
 There is deliberately **no `vars` block** in `wrangler.jsonc`. The owner id and channel
 lock are configuration specific to one operator, and `vars` is plaintext in a file that
@@ -210,7 +222,7 @@ look identical.
 Query the schema instead. The tables:
 
 ```bash
-npx wrangler d1 execute narnix-db --local \
+npx wrangler d1 execute DB --local \
   --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
 ```
 
@@ -221,7 +233,7 @@ Expect `admins`, `broadcasts`, `conversations`, `styles` and `users` (plus wrang
 `0004` and `0005` change columns, which the query above cannot see. Ask for them by name:
 
 ```bash
-npx wrangler d1 execute narnix-db --local \
+npx wrangler d1 execute DB --local \
   --command "SELECT 'broadcasts' AS tbl, name FROM pragma_table_info('broadcasts') WHERE name = 'lease_until' UNION ALL SELECT 'users', name FROM pragma_table_info('users') WHERE name IN ('simple_messages_at','style_hint_at')"
 ```
 
