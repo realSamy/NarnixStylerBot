@@ -10,10 +10,10 @@ importers:
     dependencies:
       '@grammyjs/conversations':
         specifier: ^2.1.1
-        version: 2.1.1(grammy@1.45.1(supports-color@10.2.2))
+        version: 2.1.1(grammy@1.48.0(supports-color@10.2.2))
       grammy:
-        specifier: ^1.45.1
-        version: 1.45.1(supports-color@10.2.2)
+        specifier: ^1.48.0
+        version: 1.48.0(supports-color@10.2.2)
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^5.20260722.1
@@ -263,8 +263,8 @@ packages:
     peerDependencies:
       grammy: ^1.20.1
 
-  '@grammyjs/types@4.0.0':
-    resolution: {integrity: sha512-Z8lDLTvOlo12e5Vnly/vQh3JC9ppaitS1dGZ3w068gNitOd/y8tTSiib+Xm38aBGbtYGmUZwOc6afYrLs2CSTg==}
+  '@grammyjs/types@5.2.0':
+    resolution: {integrity: sha512-URnzUV3rBEkEtsHz/+/na8uDJS45eD0vXGM73Ucps2nKpdVfhT4+EyYV8lDftazVRoWN2mT2hjMzMEbSPURBhA==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -794,8 +794,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  grammy@1.45.1:
-    resolution: {integrity: sha512-Y4VL/hqJMZZxwlUr5ZgM68CFu2iIeEkNLR1cY3+Ww68CIvWARDsoXFix7+31rmyC0+7L85ZI+Pq3E5JSG5+nLQ==}
+  grammy@1.48.0:
+    resolution: {integrity: sha512-/QMphprJxroslpNCFR3SFQwOobjf6uCAmz+OzK94FAVvhQxG/NmKqnkLVhnKkcZ6hruwAFKka6+34Zzg5CjAiQ==}
     engines: {node: ^12.20.0 || >=14.13.1}
 
   ip-address@10.2.0:
@@ -1273,11 +1273,11 @@ snapshots:
   '@esbuild/win32-x64@0.28.1':
     optional: true
 
-  '@grammyjs/conversations@2.1.1(grammy@1.45.1(supports-color@10.2.2))':
+  '@grammyjs/conversations@2.1.1(grammy@1.48.0(supports-color@10.2.2))':
     dependencies:
-      grammy: 1.45.1(supports-color@10.2.2)
+      grammy: 1.48.0(supports-color@10.2.2)
 
-  '@grammyjs/types@4.0.0': {}
+  '@grammyjs/types@5.2.0': {}
 
   '@img/colour@1.1.0': {}
 
@@ -1653,9 +1653,9 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  grammy@1.45.1(supports-color@10.2.2):
+  grammy@1.48.0(supports-color@10.2.2):
     dependencies:
-      '@grammyjs/types': 4.0.0
+      '@grammyjs/types': 5.2.0
       abort-controller: 3.0.0
       debug: 4.4.3(supports-color@10.2.2)
       node-fetch: 2.7.0

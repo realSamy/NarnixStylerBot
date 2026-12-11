@@ -5,10 +5,10 @@ and a wizard that writes a row. Every step below is one the compiler or one of t
 gates will ask for, in roughly this order.
 
 **1. Migration.** A new numbered file; never edit one that has been applied. (The
-next free number here is `0005` — `0004` is taken by the broadcast lease.)
+next free number here is `0007` — `0006` is the Styler's `styles` table.)
 
 ```sql
--- migrations/0005_notes.sql
+-- migrations/0007_notes.sql
 CREATE TABLE IF NOT EXISTS notes
 (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -144,7 +144,6 @@ import { NotesModule } from "../modules/notes";
 this.register(StartModule);
 this.register(LanguageModule);
 this.register(NotesModule);   // <-- here
-this.register(TicketModule);
 this.register(AdminModule);
 ```
 
@@ -162,8 +161,8 @@ this.register(AdminModule);
 ```
 
 **7. Add the entry point** to the main menu in `src/modules/start/utils.ts` — one
-`.text(ctx._("notes.button"), "notes_open")` above the share row. Support and language
-stay last: users learn menu positions, and a settings row that moves between releases
+`.text(ctx._("notes.button"), "notes_open")` above the share row. Language stays
+last: users learn menu positions, and a settings row that moves between releases
 is worse than one that is slightly out of the way.
 
 **8. Bump `CONVERSATION_DATA_VERSION`** in `src/core/conversationStorage.ts` if you

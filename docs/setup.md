@@ -4,7 +4,7 @@ Zero to a running bot. Roughly 20 minutes, most of it waiting on Cloudflare and
 @BotFather.
 
 Two steps in here are easy to miss and both fail quietly rather than loudly: enabling
-forum topic mode for your bot ([step 2](#2-create-the-bot-in-botfather)), and replacing
+inline mode for your bot ([step 2](#2-create-the-bot-in-botfather)), and replacing
 the placeholder resource ids in `wrangler.jsonc` ([step 3](#3-create-the-d1-database-and-kv-namespace)).
 
 ## 1. Prerequisites
@@ -36,77 +36,90 @@ Talk to [@BotFather](https://t.me/BotFather):
    with a token that looks like `123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`. That
    is your `BOT_TOKEN`. Treat it as a password — anyone holding it fully controls the
    bot.
-2. **Enable forum topic mode for private chats.** The ticket system in this template
-   does not work without it.
+2. **Enable inline mode.** The Styler's Share button does not work without it — see
+   [Inline mode](#inline-mode) below.
+3. **Set the command list** (optional, but it is how group members discover `/rich`).
+   `/setcommands`, pick the bot, and send:
 
-### About topic mode
+   ```text
+   rich - Turn Markdown or HTML into a rich message
+   language - Change language
+   start - Main menu
+   ```
 
-The ticket system does not use an admin supergroup. It opens a forum topic in the
-*user's* private chat with the bot and a matching topic in the *owner's* private chat,
-then relays messages between the two threads. This relies on private-chat forum topics,
-which arrived in Bot API 9.3 (December 31, 2025) and gained `createForumTopic` support
-for private chats in 9.4 (February 9, 2026). `createForumTopic` is documented as working
-in "a forum supergroup chat **or a private chat with a user**".
+   Group privacy mode can stay **on**: the bot only needs commands in groups, and
+   Telegram delivers those — including the message a `/rich` replies to — with privacy
+   mode enabled.
 
-Topic mode is off by default and is enabled per bot by its owner. Enable it in
-[@BotFather](https://t.me/BotFather) — its newer per-bot toggles live in the BotFather
-Mini App (`/mybots`, select your bot, then its settings). **The exact menu wording is
-not documented in any official source we could find**, so rather than quote a path that
-may be wrong, verify the result directly:
+### Inline mode
+
+Sharing a styled message works through inline mode: the Share button opens a chat with
+`@yourbot <id>` already typed, and the bot answers that inline query with the rich
+message. With inline mode off, Telegram never sends the query — the chat opens, the
+text is typed, and nothing appears above the input field. Nothing errors anywhere.
+
+Enable it with `/setinline` in [@BotFather](https://t.me/BotFather): pick the bot, then
+send the placeholder text shown after the bot's name in the input field (for example
+`Search your styled messages…`). Since Bot API 10.5 the bot can also do this itself,
+with `setMySettings` and the parameters `supports_inline_queries` and
+`inline_query_placeholder`.
+
+Verify it with `getMe`:
 
 ```bash
 curl -s "https://api.telegram.org/bot<YOUR_TOKEN>/getMe"
 ```
 
-You are looking for `"has_topics_enabled": true` in the response. The Bot API describes
-that field as "True, if the bot has forum topic mode enabled in private chats. Returned
-only in `getMe`." A related field, `allows_users_to_create_topics` ("True, if the bot
-allows users to create and delete topics in private chats"), controls whether *users* may
-create or delete topics themselves. The Bot API 9.4 changelog introduces it as allowing
-bots to "prevent users from creating and deleting topics in private chats through a new
-setting in the @BotFather Mini App" — so it is an opt-*out*, and it is not required for
-this bot, which creates the topics itself.
+You are looking for `"supports_inline_queries": true`.
 
-Until `has_topics_enabled` is true, the ticket flow degrades rather than crashing:
-`src/modules/ticket/topics.ts` reads the flag off `ctx.me` and, when it is false,
-returns `null` instead of attempting a create that would 400. The user is told the
-conversation could not be opened (`ticket.topic_open_failed` /
-`ticket.created_no_topic`). That is by design — a clean failure beats "topic opened"
-followed by silence — but it does mean the ticket system is *not working* if you never
-did this step, and nothing will look broken enough to make you go looking.
+Inline *feedback* (`/setinlinefeedback`, or `setMySettings` with
+`inline_feedback_share_denominator`) is a separate, optional setting. It only matters
+if you want `chosen_inline_result` updates, e.g. to count shares.
 
 ## 3. Create the D1 database and KV namespace
 
 ```bash
-npx wrangler d1 create narnix-db
-npx wrangler kv namespace create SESSION_KV
+npx wrangler d1 create my-styler-db --binding DB
+npx wrangler kv namespace create SESSION_KV --binding SESSION_KV
 ```
 
-Each command prints an id. Paste them into `wrangler.jsonc`, replacing the two
-placeholders:
+The database name (`my-styler-db`) is yours to choose. The binding names are not: the
+code refers to `DB` and `SESSION_KV` through `src/types/index.d.ts`, and
+`wrangler.jsonc` already has one entry for each, holding a placeholder id.
+
+With `--binding`, wrangler writes the result into the config itself, without asking.
+It looks for an entry with the same `binding`:
+
+- **Found:** that entry gets the new `database_name` / `database_id` (or `id`). Its
+  other fields, such as `migrations_dir`, are kept.
+- **Not found:** a *new* entry is appended, and the placeholder entry stays as it was.
+  The bot keeps reading the placeholder, and `wrangler deploy` fails on it.
+
+Without the flag, wrangler asks the same thing interactively:
+
+| Prompt | Answer |
+| --- | --- |
+| Would you like Wrangler to add it on your behalf? | Yes |
+| What binding name would you like to use? | `DB` for the database. The default is the database name made into an identifier (`my_styler_db`), which appends a second entry. For KV the default is the namespace name, so `SESSION_KV` is already right. |
+| For local dev, do you want to connect to the remote resource instead of a local resource? | No. `pnpm poll` and the smoke test write to the database. |
+
+If you answer No to the first question, wrangler prints the snippet instead. Copy the
+id into the matching entry by hand:
 
 | Field in `wrangler.jsonc` | Placeholder to replace | Comes from |
 | --- | --- | --- |
 | `d1_databases[0].database_id` | `REPLACE_WITH_YOUR_D1_DATABASE_ID` | `wrangler d1 create` |
 | `kv_namespaces[0].id` | `REPLACE_WITH_YOUR_KV_NAMESPACE_ID` | `wrangler kv namespace create` |
 
-Leave the `binding` values (`DB`, `SESSION_KV`) alone — the code refers to them by those
-names through `src/types/index.d.ts`.
+Afterwards, `wrangler.jsonc` should have exactly one `d1_databases` entry (`DB`) and
+one `kv_namespaces` entry (`SESSION_KV`), both with real ids. Writing to the file also
+re-indents it. That is cosmetic.
 
-Two other names in that file are yours to change, if you want to:
+The `db:*` scripts in `package.json` pass the binding (`DB`) to wrangler, not the
+database name, so they keep working whatever you call the database.
 
-- `name` — the Worker's name, which becomes part of its `*.workers.dev` hostname.
-- `d1_databases[0].database_name` — currently `narnix-db`. **If you rename it, also
-  rename it in the three `db:*` scripts in `package.json`**, which pass the database
-  *name* (not the binding) to wrangler:
-
-  ```
-  "db:migrate":        "wrangler d1 migrations apply narnix-db --local"
-  "db:migrate:remote": "wrangler d1 migrations apply narnix-db --remote"
-  "db:migrations":     "wrangler d1 migrations list narnix-db --remote"
-  ```
-
-  The two must match or the migration scripts will not find the database.
+Also set `name` at the top of `wrangler.jsonc`: it is the Worker's name, and becomes
+part of its `*.workers.dev` hostname.
 
 There is deliberately **no `vars` block** in `wrangler.jsonc`. The owner id and channel
 lock are configuration specific to one operator, and `vars` is plaintext in a file that
@@ -119,7 +132,7 @@ The names are documented in `.dev.vars.example`. Required:
 | Name | What it is |
 | --- | --- |
 | `BOT_TOKEN` | The token @BotFather gave you. |
-| `OWNER` | Your numeric Telegram user id, as a string. Super-admin (always an admin, regardless of the `admins` table) and the human side of every support ticket. |
+| `OWNER` | Your numeric Telegram user id, as a string. Super-admin (always an admin, regardless of the `admins` table). |
 
 Optional — each one's absence disables a feature rather than breaking the bot:
 
@@ -178,19 +191,22 @@ pnpm db:migrate          # local (.wrangler/state — no Cloudflare credentials 
 pnpm db:migrate:remote   # the real D1
 ```
 
-`migrations/` currently holds four files:
+`migrations/` currently holds six files:
 
-- `0001_baseline.sql` — users, admins, conversations, broadcasts, tickets,
-  ticket_messages, plus their indexes.
-- `0002_ticket_message_backlog.sql` — adds `content_type`, `preview` and `delivered_at`
-  to `ticket_messages`, plus an index over the undelivered ones. This is what lets a
-  message that arrives while the recipient's topic is closed be replayed into the thread
-  when it next opens, instead of being announced and then dropped.
-- `0003_user_message_style.sql` — adds `simple_messages_at` and `style_hint_at` to
-  `users`, backing the `/simple` toggle between rich and plain transcripts.
+- `0001_baseline.sql` — users, admins, conversations, broadcasts, plus two support-ticket
+  tables inherited from the template, and their indexes.
+- `0002_ticket_message_backlog.sql` and `0003_user_message_style.sql` — template
+  history: columns for the ticket tables and a per-user rich/plain preference.
 - `0004_broadcast_lease.sql` — adds `lease_until` to `broadcasts`, so two overlapping
   cron invocations cannot deliver the same batch twice. The claim is a conditional
   UPDATE; see `claimBatch` in `src/core/db/repositories/broadcasts.ts`.
+- `0005_remove_tickets.sql` — drops everything `0001`–`0003` created for tickets: this
+  bot has no ticket module. The earlier files stay as they are rather than being edited,
+  per the convention below, so a fresh database and an old one end up identical.
+- `0006_styles.sql` — the Styler's `styles` table: one row per converted message that
+  has a Share button, keyed by the id the button carries. No foreign key to `users`: a
+  group member who used `/rich` may never have started the bot, and a `users` row would
+  put them in the broadcast audience.
 
 Conventions, spelled out at the top of `0001`: never edit an applied migration — add a
 new numbered file. `wrangler d1 migrations apply` records which files it has run, so
@@ -203,23 +219,26 @@ changing a recorded one leaves your local and remote schemas silently divergent.
 migrations bookkeeping table is broken — the two states you most need to tell apart
 look identical.
 
-Query the schema instead. To confirm `0001`:
+Query the schema instead. The tables:
 
 ```bash
-npx wrangler d1 execute narnix-db --local \
+npx wrangler d1 execute DB --local \
   --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
 ```
 
-`0002`, `0003` and `0004` all work by `ALTER TABLE ... ADD COLUMN`, so no new table appears
-and the query above cannot see them. Ask for the columns by name instead:
+Expect `admins`, `broadcasts`, `conversations`, `styles` and `users` (plus wrangler's own
+`d1_migrations`, and `_cf_*` internals). A `tickets` or `ticket_messages` row means
+`0005` has not run; no `styles` row means `0006` has not.
+
+`0004` and `0005` change columns, which the query above cannot see. Ask for them by name:
 
 ```bash
-npx wrangler d1 execute narnix-db --local \
-  --command "SELECT 'ticket_messages' AS tbl, name FROM pragma_table_info('ticket_messages') WHERE name IN ('content_type','preview','delivered_at') UNION ALL SELECT 'users', name FROM pragma_table_info('users') WHERE name IN ('simple_messages_at','style_hint_at') UNION ALL SELECT 'broadcasts', name FROM pragma_table_info('broadcasts') WHERE name = 'lease_until'"
+npx wrangler d1 execute DB --local \
+  --command "SELECT 'broadcasts' AS tbl, name FROM pragma_table_info('broadcasts') WHERE name = 'lease_until' UNION ALL SELECT 'users', name FROM pragma_table_info('users') WHERE name IN ('simple_messages_at','style_hint_at')"
 ```
 
-Six rows back — three for `0002`, two for `0003`, one for `0004` — means all applied. Swap
-`--local` for `--remote` to check production.
+Exactly one row back — `broadcasts | lease_until` — means all applied. Any `users` row
+means `0005` is still pending. Swap `--local` for `--remote` to check production.
 
 ## 6. Run it
 
@@ -316,3 +335,17 @@ These five are what CI runs (`.github/workflows/ci.yml`). Run them before pushin
 
 If `smoke:wizards` fails with an error about a missing table, that is the migration step
 you skipped.
+
+### Not a gate: the rich-message probe
+
+```bash
+pnpm probe:rich              # or --only=<id fragment>, --clean, --delay=<ms>
+```
+
+`scripts/probe.rich.ts` sends a corpus of valid, broken and over-limit rich messages to
+the `OWNER` chat with your real `BOT_TOKEN`, and prints what Telegram refused (with its
+error description) or how it parsed what it accepted. It exists because the reference
+documents rich-message syntax and limits but not what a refusal looks like. It needs
+`.dev.vars`, talks to the real Bot API, and leaves around 45 silent messages in your chat
+unless you pass `--clean` — which is why it is not in CI. Results also land in
+`.wrangler/probe-rich.json`.

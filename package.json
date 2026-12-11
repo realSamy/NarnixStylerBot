@@ -10,12 +10,13 @@
     "smoke:wizards": "tsx scripts/smoke.wizards.ts",
     "check:i18n": "tsx scripts/check.i18n.ts",
     "check:layer": "tsx scripts/check.layer.ts",
-    "db:migrate": "wrangler d1 migrations apply narnix-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply narnix-db --remote",
-    "db:migrations": "wrangler d1 migrations list narnix-db --remote"
+    "probe:rich": "tsx scripts/probe.rich.ts",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "db:migrations": "wrangler d1 migrations list DB --remote"
   },
   "name": "narnix",
-  "description": "A Telegram bot base for Cloudflare Workers: grammY, D1, i18n, wizards, tickets, broadcasts.",
+  "description": "A Telegram bot base for Cloudflare Workers: grammY, D1, i18n, wizards, broadcasts.",
   "version": "1.0.0",
   "license": "MIT",
   "keywords": [
@@ -33,7 +34,7 @@
   },
   "dependencies": {
     "@grammyjs/conversations": "^2.1.1",
-    "grammy": "^1.45.1"
+    "grammy": "^1.48.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260722.1",

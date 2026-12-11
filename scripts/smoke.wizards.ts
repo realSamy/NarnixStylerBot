@@ -44,9 +44,6 @@ import { Env } from "../src/types";
 const OWNER_ID = 100000001; // placeholder — the real owner id comes from env.OWNER at runtime
 const CHAT_ID = OWNER_ID;
 
-/** The thread id the stubbed `createForumTopic` hands back. */
-const TOPIC_ID = 4242;
-
 /** Every Bot API call the bot made, in order. */
 const calls: Array<{ method: string; payload: any }> = [];
 
@@ -61,16 +58,9 @@ function stubResult(method: string, payload: any): unknown {
         can_join_groups: true,
         can_read_all_group_messages: false,
         supports_inline_queries: false,
-        // Private-chat forum topics (Bot API 9.3+) are opt-in per bot, and
-        // `src/modules/ticket/topics.ts` reads this off `ctx.me` to decide whether
-        // creating one is even possible. Without it the ticket wizard would take its
-        // degraded "no topic" path here and the topic code would never be exercised.
-        has_topics_enabled: true,
       };
     case "getChatMember":
       return { status: "creator", user: { id: OWNER_ID, is_bot: false, first_name: "Owner" } };
-    case "createForumTopic":
-      return { message_thread_id: TOPIC_ID, name: payload?.name ?? "", icon_color: 0 };
     case "sendMessage":
     case "editMessageText":
       return {
@@ -108,7 +98,7 @@ const stubFetch: typeof fetch = async (input, init) => {
 let updateId = 700000;
 let messageId = 100;
 
-function textUpdate(text: string, threadId?: number): Update {
+function textUpdate(text: string): Update {
   // Telegram attaches a `bot_command` entity to slash commands, and grammY's
   // `Composer.command()` matches on that entity rather than on the raw text —
   // omitting it here would make `/start` silently unroutable in the harness only.
@@ -124,7 +114,6 @@ function textUpdate(text: string, threadId?: number): Update {
       chat: { id: CHAT_ID, type: "private", first_name: "Owner" },
       from: { id: OWNER_ID, is_bot: false, first_name: "Owner" },
       text,
-      ...(threadId ? { message_thread_id: threadId } : {}),
       ...(entities ? { entities } : {}),
     },
   } as Update;
@@ -203,13 +192,6 @@ function sentTexts(): string[] {
     .map((c) => String(c.payload?.text ?? ""));
 }
 
-/** Texts of every `editMessageText`, i.e. the screens that replace a menu in place. */
-function editedTexts(): string[] {
-  return calls
-    .filter((c) => c.method === "editMessageText")
-    .map((c) => String(c.payload?.text ?? ""));
-}
-
 /** Serialised `reply_markup` of every message sent, for asserting on keyboards. */
 function sentMarkups(): string[] {
   return calls
@@ -239,7 +221,6 @@ async function main() {
   const db = env.DB;
   const PICKED_ADMIN = 555000111;
   const TARGET_USER = 555000222;
-  const SUBJECT = "SMOKE_SUBJECT";
   const BROADCAST_BODY = "SMOKE_BROADCAST_BODY";
 
   const reset = async () => {
@@ -256,14 +237,6 @@ async function main() {
       .bind(TARGET_USER, "Target")
       .run();
 
-    // `ticket_messages` is deleted explicitly rather than left to the foreign key:
-    // SQLite only honours `ON DELETE CASCADE` when `PRAGMA foreign_keys` is on, which is
-    // a per-connection setting and not something a test should depend on.
-    await db
-      .prepare("DELETE FROM ticket_messages WHERE ticket_id IN (SELECT id FROM tickets WHERE user_id = ?)")
-      .bind(OWNER_ID)
-      .run();
-    await db.prepare("DELETE FROM tickets WHERE user_id = ?").bind(OWNER_ID).run();
     await db.prepare("DELETE FROM broadcasts WHERE created_by = ?").bind(OWNER_ID).run();
     await db.prepare("DELETE FROM admins WHERE user_id = ?").bind(PICKED_ADMIN).run();
     await db.prepare("UPDATE users SET balance = 0 WHERE id IN (?, ?)").bind(OWNER_ID, TARGET_USER).run();
@@ -279,20 +252,6 @@ async function main() {
         .bind(String(CHAT_ID))
         .first<{ n: number }>()
     )?.n ?? -1;
-
-  const ticketCount = async () =>
-    (
-      await db
-        .prepare("SELECT COUNT(*) AS n FROM tickets WHERE user_id = ?")
-        .bind(OWNER_ID)
-        .first<{ n: number }>()
-    )?.n ?? -1;
-
-  const latestTicket = async () =>
-    await db
-      .prepare("SELECT * FROM tickets WHERE user_id = ? ORDER BY id DESC LIMIT 1")
-      .bind(OWNER_ID)
-      .first<any>();
 
   const adminCount = async () =>
     (
@@ -318,85 +277,20 @@ async function main() {
         .first<{ n: number }>()
     )?.n ?? -1;
 
-  // === 1. happy path: one ticket, one topic, one confirmation ================
-  console.log("\n▶ ticket wizard: happy path");
+  // === 1. the generic exits every `askText` prompt shares ====================
+  //
+  // `/cancel`, the `/start` escape hatch and the non-text explanation live in
+  // `core/wizard.ts`, not in any one wizard. The broadcast body is the plainest
+  // `askText` prompt in the base, so it stands in for all of them.
+  console.log("\n▶ wizard exits: /cancel");
   await reset();
 
-  await bot.handleUpdate(callbackUpdate("user_support"));
+  await bot.handleUpdate(callbackUpdate("admin_broadcast"));
   check("conversation persisted after enter", (await conversationRows()) === 1);
 
-  // The subject shares a 128-character topic title with `#<id>: `, so it is capped at
-  // 100. A subject over the cap used to be accepted and then produce a title Telegram
-  // rejected, leaving the ticket with no thread at all.
-  await bot.handleUpdate(textUpdate("ط".repeat(120)));
-  check(
-    "over-long subject rejected",
-    sentTexts().some((t) => t.includes("طولانی است")),
-    sentTexts(),
-  );
-  check("nothing written while the subject is invalid", (await ticketCount()) === 0);
-
-  await bot.handleUpdate(textUpdate(SUBJECT));
-
-  const ticket = await latestTicket();
-  check("ticket inserted exactly once", (await ticketCount()) === 1, await ticketCount());
-  check("subject stored verbatim", ticket?.subject === SUBJECT, ticket?.subject);
-  check("ticket opens awaiting the owner", ticket?.status === "pending_admin", ticket?.status);
-  check("forum topic created exactly once", callsTo("createForumTopic").length === 1);
-  check("thread id persisted", ticket?.user_topic_id === TOPIC_ID, ticket?.user_topic_id);
-  check("conversation cleaned up on completion", (await conversationRows()) === 0);
-  check(
-    "user told the topic is open",
-    sentTexts().some((t) => t.includes("تیکت شما ایجاد شد")),
-    sentTexts(),
-  );
-  check(
-    "owner notified, with the subject",
-    sentTexts().some((t) => t.includes("تیکت جدید") && t.includes(SUBJECT)),
-    sentTexts(),
-  );
-
-  // === 2. a further message must NOT be eaten by the finished wizard ========
-  console.log("\n▶ ticket wizard: no leaked step state");
-  calls.length = 0;
-  await bot.handleUpdate(textUpdate("سلام"));
-  check(
-    "plain text after completion is not treated as form input",
-    (await ticketCount()) === 1 && !sentTexts().some((t) => t.includes("موضوع یا شرح مختصر")),
-    sentTexts(),
-  );
-
-  // === 3. an open ticket is reused, never duplicated ========================
-  console.log("\n▶ ticket wizard: existing open ticket");
-  calls.length = 0;
-  await bot.handleUpdate(callbackUpdate("user_support"));
-
-  check("no second ticket created", (await ticketCount()) === 1);
-  check("no wizard entered", (await conversationRows()) === 0);
-  check(
-    "the open ticket is shown instead",
-    editedTexts().some((t) => t.includes(SUBJECT)),
-    editedTexts(),
-  );
-
-  // === 4. a threaded message with no ticket behind it is answered ============
-  console.log("\n▶ ticket relay: unlinked topic");
-  calls.length = 0;
-  await bot.handleUpdate(textUpdate("سلام", 9999));
-  check(
-    "message in an unknown thread gets an explanation, not silence",
-    sentTexts().some((t) => t.includes("به هیچ تیکت بازی متصل نیست")),
-    sentTexts(),
-  );
-
-  // === 5. /cancel aborts without writing ===================================
-  console.log("\n▶ ticket wizard: /cancel");
-  await reset();
-
-  await bot.handleUpdate(callbackUpdate("user_support"));
   await bot.handleUpdate(textUpdate("/cancel"));
 
-  check("nothing inserted", (await ticketCount()) === 0);
+  check("nothing queued", (await liveBroadcasts()) === 0);
   check("conversation removed", (await conversationRows()) === 0);
   check(
     "cancellation acknowledged",
@@ -404,29 +298,27 @@ async function main() {
     sentTexts(),
   );
 
-  // === 6. an unrelated command escapes the wizard ===========================
-  console.log("\n▶ ticket wizard: /start escape hatch");
+  console.log("\n▶ wizard exits: /start escape hatch");
   await reset();
 
-  await bot.handleUpdate(callbackUpdate("user_support"));
+  await bot.handleUpdate(callbackUpdate("admin_broadcast"));
   await bot.handleUpdate(textUpdate("/start"));
 
-  check("nothing inserted", (await ticketCount()) === 0);
+  check("nothing queued", (await liveBroadcasts()) === 0);
   check("conversation removed", (await conversationRows()) === 0);
   // Asserted on the keyboard rather than the welcome copy: the welcome text is the
   // first thing a fork of this base rewrites, and a check that breaks when it does
   // would be teaching the wrong lesson.
   check(
     "downstream handler ran (main menu sent)",
-    sentMarkups().some((m) => m.includes("user_support")),
+    sentMarkups().some((m) => m.includes("user_language")),
     sentMarkups(),
   );
 
-  // === 7. a non-text message is explained, not swallowed ===================
-  console.log("\n▶ ticket wizard: non-text answer");
+  console.log("\n▶ wizard exits: non-text answer");
   await reset();
 
-  await bot.handleUpdate(callbackUpdate("user_support"));
+  await bot.handleUpdate(callbackUpdate("admin_broadcast"));
   calls.length = 0;
   await bot.handleUpdate(stickerUpdate());
 
@@ -435,9 +327,9 @@ async function main() {
     sentTexts().some((t) => t.includes("به صورت متن")),
     sentTexts(),
   );
-  check("still waiting for the subject", (await conversationRows()) === 1);
+  check("still waiting for the body", (await conversationRows()) === 1);
 
-  // === 8. admin wizard: the answer arrives as a service message =============
+  // === 2. admin wizard: the answer arrives as a service message =============
   console.log("\n▶ admin wizard: users_shared");
   await reset();
 
@@ -462,7 +354,7 @@ async function main() {
     sentTexts(),
   );
 
-  // === 9. broadcast wizard: a queued row, and only ever one live ============
+  // === 3. broadcast wizard: a queued row, and only ever one live ============
   console.log("\n▶ broadcast wizard: queue");
   await reset();
 
@@ -495,6 +387,16 @@ async function main() {
     sentTexts(),
   );
 
+  // A finished wizard must let go: the next plain message is not a second body.
+  console.log("\n▶ broadcast wizard: no leaked step state");
+  calls.length = 0;
+  await bot.handleUpdate(textUpdate("سلام"));
+  check(
+    "plain text after completion is not treated as form input",
+    (await liveBroadcasts()) === 1 && !sentTexts().some((t) => t.includes("متن پیام همگانی")),
+    sentTexts(),
+  );
+
   console.log("\n▶ broadcast wizard: second live broadcast refused");
   calls.length = 0;
   await bot.handleUpdate(callbackUpdate("admin_broadcast"));
@@ -507,7 +409,7 @@ async function main() {
   check("still only one queued row", (await liveBroadcasts()) === 1);
   check("no wizard left waiting for a body", (await conversationRows()) === 0);
 
-  // === 10. balance adjust: a confirmed, once-only, notified write ============
+  // === 4. balance adjust: a confirmed, once-only, notified write ============
   //
   // The most load-bearing section here: it is the only wizard in the base that moves
   // money, and it covers `normalizeDigits`, `confirm()`, and — the reason this harness

@@ -19,7 +19,7 @@ export const USER_ADJUST_CONVERSATION = "admin_user_adjust";
  *
  * Same two-shaped answer as the admin-promotion wizard: a `users_shared` service
  * message, or digits. The picker is worth the extra branch — an owner helping someone
- * through a support ticket has their contact card, not their numeric id.
+ * usually has their contact card, not their numeric id.
  */
 async function askForUser(
   conversation: MyConversation,

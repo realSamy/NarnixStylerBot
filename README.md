@@ -1,322 +1,227 @@
-# Narnix
+# Narnix Styler Bot
 
-A base template for Telegram bots on Cloudflare Workers: grammY for the Bot API, D1
-for state, KV for sessions, Cron Triggers for background work. Clone it, delete the
-parts you do not want, and add your own feature as one more module.
+Write in Markdown or HTML, get back a Telegram **rich message**: real headings,
+tables, lists, quotes, code blocks and formulas, then share it to any chat.
 
-It exists because every bot ends up needing the same awkward pieces, and each one has
-a sharp edge that costs a day to find. KV is eventually consistent, so it is the
-wrong home for a wizard's replay log. A conversations-based wizard replays its
-function from the top on every update, so a naive `Math.random()` fires twice. And a
-broadcast loop cannot finish inside one invocation's 50-subrequest budget, no matter
-how you size the batches. Those answers are already wired in here, and the comments
-say why each one is the way it is.
+**Try it: [@NarnixRichBot](https://t.me/NarnixRichBot)**
 
-**Getting started: [docs/setup.md](docs/setup.md)** — zero to a running bot in about
-twenty minutes, including the two steps that fail quietly: forum topic mode in
-@BotFather, and the placeholder ids in `wrangler.jsonc`.
+Rich messages are a paid feature when you send them from your own account. Bots can
+send them freely. This bot sends them for you: you write the text, it posts the rich
+version, and its Share button lets you drop it into any chat through inline mode.
 
-## What's in the box
+## How to use it
 
-- **A module system.** A feature is a `BotModule`: an id, a grammY `Composer`, and
-  optionally a list of wizards. Registered in one place, in an order that is
-  documented and enforced. [docs/adding-a-module.md](docs/adding-a-module.md) walks
-  through a whole feature.
-- **i18n with typed keys.** English and Persian. The key set is a TypeScript union
-  derived from `fa.json`, so a typo is a compile error rather than a raw key printed
-  in someone's chat. Audited by `pnpm check:i18n` — see
-  [docs/i18n.md](docs/i18n.md).
-- **Wizards that survive a restart.** `@grammyjs/conversations` v2 over a D1 replay
-  log (not KV — `src/core/conversationStorage.ts` explains why), a 30-minute idle
-  timeout, and typed prompt helpers (`askText`, `askInt`, `askChoice`, `confirm`) in
-  `src/core/wizard.ts`.
-- **A ticket system on forum topics.** Each ticket is a thread in the user's private
-  chat and a matching thread in the owner's, relayed both ways. Every relayed message
-  is recorded, so a message sent while one side has minimized their thread is
-  delivered when it reopens instead of being dropped. Needs topic mode enabled on
-  the bot.
-- **An admin panel.** User lookup with a balance lever, admin add and remove, and a
-  broadcast composer — all of it behind a single `composer.filter(isAdmin)`.
-- **Broadcasts that actually finish.** The wizard only queues a row. A cron trigger
-  drains it 15 recipients at a time with a keyset cursor, leases the job so two
-  overlapping invocations cannot deliver the same batch twice, and stamps users who
-  blocked the bot so future sends skip them.
-- **An enforced data layer.** SQL is prepared in exactly two kinds of place:
-  `src/core/db/` and a module's own `repo.ts`. `pnpm check:layer` fails the build
-  anywhere else.
-- **A channel lock.** An optional membership gate that fails open by default,
-  because a broken membership check should not take the whole bot offline.
-- **Local development without a public URL.** `pnpm poll` runs the real bot in long
-  polling mode against your local D1 and KV.
+**In the bot's private chat**, send any text, or a `.md` / `.txt` file. The bot
+replies with the rich version. No commands needed.
 
-## Quick start
+**In a group**, add the bot, then:
+
+- reply to a message (or a file) with `/rich`, or
+- write `/rich` followed by your text: `/rich # Meeting notes …`
+
+You can also quote part of a message and reply with `/rich` to convert just that
+part. In forum groups the result lands in the same topic.
+
+**To share**, tap **📤 Share** under a result, pick a chat, and tap the article that
+shows up. Only you see your own article: if someone else taps your Share button, or
+types the same thing, they get an invitation to the bot instead.
+
+**HTML** works as is in most cases, because rich Markdown accepts raw HTML. To
+convert a message strictly as HTML, reply to it with `/rich html`.
+
+## What you can write
+
+Standard Markdown (GitHub flavour) and Telegram's additions:
+
+```markdown
+# Heading
+**bold**, *italic*, ~~strike~~, ==highlight==, ||spoiler||, `code`
+- lists and 1. numbered lists
+> quotes
+| tables | with | columns |
+$E = mc^2$ inline math, and $$ blocks $$
+```
+
+Formatting you apply in Telegram itself (bold, italic, links, custom emoji, quotes,
+code) is kept as well, so you can mix both.
+
+A few things behave differently from what you might expect:
+
+- **Line breaks.** In Markdown a single line break normally becomes a space. Text you
+  type in Telegram and `.txt` files keep your line breaks anyway. `.md` files follow
+  the standard rule: leave an empty line between paragraphs.
+- **HTML mode** ignores line breaks entirely, as HTML does. Use `<br>`.
+- **Typos don't fail.** Telegram never refuses a message for broken syntax. It shows
+  what it could not parse as plain text. If something looks off, check for a stray
+  `*` or `_`: `__init__` turns bold, and `2*3 and 4*5` turns italic. Put a `\` in
+  front of a symbol to keep it literal.
+
+## Limits
+
+| | |
+|---|---|
+| Length | 32,768 characters. Telegram also caps the size, which works out to about **17,000 characters for Persian** text (and emoji-heavy text). |
+| Files | `.md` and `.txt`, saved as UTF-8 |
+| Structure | at most 500 blocks (paragraphs, list items, table rows…), 16 levels of nesting, 20 table columns |
+| Buttons | `<tg-button>` link, copy, and inline buttons work. `callback_data` buttons are refused: pressing one would trigger this bot. |
+| Images by URL | sent fine, but the result gets no Share button yet |
+
+When something doesn't fit, the bot tells you which limit it hit. In groups only you
+see that message.
+
+## What the bot stores
+
+- For every result with a Share button, the text you sent, so the Share button can
+  re-send it. Only the **latest 100 per person** are kept; older ones are deleted
+  automatically.
+- For people who open the bot's private chat: their Telegram id, name, username and
+  chosen language.
+
+Results can't be edited or deleted through the bot. To fix one, edit your text and
+convert it again, which makes a new message.
+
+## Running your own
+
+It runs on Cloudflare Workers (the free plan is enough), with D1 for storage and KV
+for sessions. You need Node 20+, pnpm, a Telegram bot token, and, to deploy, a
+Cloudflare account. [docs/setup.md](docs/setup.md) has the long version of every step
+below, including how to check that each one worked.
+
+### 1. Create the bot
+
+In [@BotFather](https://t.me/BotFather):
+
+- `/newbot`: gives you the token.
+- `/setinline`: **required**. Without inline mode the Share button opens a chat and
+  nothing appears.
+- `/setcommands`: optional, but it's how group members find `/rich`:
+  ```text
+  rich - Turn Markdown or HTML into a rich message
+  language - Change language
+  start - Main menu
+  ```
+
+Group privacy mode can stay on. The bot only needs commands in groups.
+
+### 2. Run it locally
 
 ```bash
 pnpm install
-cp .dev.vars.example .dev.vars   # BOT_TOKEN from @BotFather, your user id as OWNER
-pnpm db:migrate                  # the local D1; needs no Cloudflare credentials
-pnpm poll                        # the bot, long polling — the normal dev loop
+cp .dev.vars.example .dev.vars   # fill in BOT_TOKEN, and your Telegram id as OWNER
+pnpm db:migrate                  # creates the tables in a local database
+pnpm poll                        # runs the bot with long polling: no public URL needed
 ```
 
-The rest — @BotFather's topic-mode toggle, the D1 and KV ids in `wrangler.jsonc`,
-Worker secrets, the webhook — is in [docs/setup.md](docs/setup.md), in order.
+No Cloudflare account is involved yet. The local database and sessions live in
+`.wrangler/state`.
 
-## How it fits together
+### 3. Deploy it
+
+Set `name` at the top of `wrangler.jsonc` to your Worker's name. It becomes part of the
+URL: `https://<name>.<your-subdomain>.workers.dev`.
+
+Log in, then create the database and the session store:
+
+```bash
+npx wrangler login
+npx wrangler d1 create my-styler-db --binding DB
+npx wrangler kv namespace create SESSION_KV --binding SESSION_KV
+```
+
+`--binding` matters. The code reaches the database as `DB` and the session store as
+`SESSION_KV`, and `wrangler.jsonc` already has an entry for each, holding a placeholder
+id. When the binding name matches, wrangler fills that entry in with the new name and
+id. When it doesn't, wrangler *adds a second entry* and leaves the placeholder where it
+was, and the deploy fails.
+
+If you leave the flag out, wrangler asks instead:
+
+- *Would you like Wrangler to add it on your behalf?* Yes.
+- *What binding name would you like to use?* For the database, type `DB`. The
+  suggested default is built from the database name (`my_styler_db`), and that is
+  exactly the mismatch above. For the session store the default, `SESSION_KV`, is
+  already right.
+- *For local dev, do you want to connect to the remote resource?* No. Local
+  development should not touch production data.
+
+Either way, check that `wrangler.jsonc` still has one `d1_databases` entry and one
+`kv_namespaces` entry, with real ids. Wrangler also re-indents the file when it writes
+to it; that's harmless.
+
+Then create the tables, deploy, and give the Worker its secrets:
+
+```bash
+pnpm db:migrate:remote           # the same migrations, on the real database
+npx wrangler deploy
+npx wrangler secret put BOT_TOKEN
+npx wrangler secret put OWNER
+npx wrangler secret put WEBHOOK_SECRET   # any long random string
+```
+
+`.dev.vars` is only read locally. The deployed Worker gets its values from these
+secrets.
+
+Finally, tell Telegram where to send updates, using the same `WEBHOOK_SECRET`:
+
+```bash
+curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<name>.<your-subdomain>.workers.dev&secret_token=<WEBHOOK_SECRET>"
+```
+
+Send the bot a message. If nothing comes back, `npx wrangler tail` shows the Worker's
+logs live, including any secret it found missing.
+
+Running `pnpm poll` with the same token while the webhook is set fails with
+"Conflict": a bot gets its updates one way or the other. Use a second bot for local
+development, or call `deleteWebhook` first and set it again afterwards.
+
+### Admin panel
+
+The account in `OWNER` gets `/admin`: user lookup, adding admins, and broadcasts to
+everyone who has started the bot.
+
+## Under the hood
 
 ```text
 src/
-  index.ts        webhook (fetch) + cron (scheduled) entry points
-  poll.ts         the long-polling entry point, for `pnpm poll`
-  core/           bot assembly, module registry, wizard helpers, the data layer
-    db/           model.ts (the typed repo() builder), models.ts, repositories/
-  modules/        start · language · ticket · admin — one directory per feature
-  jobs/           cron work: the broadcast drain
-  middlewares/    the channel lock
-  types/          env bindings, the context flavor, row types, the key union
-  utils/          dates, randomness, formatting, KV sessions, the translator
-  locales/        fa.json (source of truth) + en.json
-scripts/          the audit harnesses: check.i18n, check.layer, smoke.wizards
-migrations/       numbered .sql files, applied by wrangler
+  modules/styler/   the converter: source picking, serializer, limits, inline sharing
+  modules/          start · language · admin
+  core/             bot assembly, module registry, wizards, the data layer
+  jobs/             the cron-driven broadcast drain
+  locales/          fa.json (source of truth) + en.json
+migrations/         D1 schema, applied in order
+scripts/            checks, the wizard smoke test, and the rich-message probe
 ```
 
-```mermaid
-flowchart LR
+How a message becomes a rich message:
 
-subgraph external["External"]
-  direction TB
-  node_telegram_user(("Telegram User"))
-  node_cron_trigger(("Cron Trigger"))
-  node_telegram_api["Telegram API"]
-end
+1. **Pick the source:** the message, the replied message, a quote, or a file.
+2. **Rebuild the markup.** Telegram strips `**`, `` ` `` and friends from what you
+   type and sends them as separate formatting data. The bot puts that formatting back
+   as inline tags, so `**bold**` typed in Telegram survives.
+3. **Check limits** before sending, including the byte cap. Telegram cuts off longer
+   text without saying so, so the bot refuses it instead.
+4. **Send** with `sendRichMessage`, and store the source under a random 12-character
+   id that the Share button carries.
+5. **Answer inline queries** for that id. Only the owner gets the article back.
 
-subgraph group_runtime["Bot Runtime"]
-  direction TB
-  node_worker_entry["Worker Entry<br/>[index.ts]"]
-  node_bot_assembly["Bot Assembly<br/>[bot.ts]"]
-  node_module_registry["Module Registry<br/>[registry.ts]"]
-  node_channel_gate["Channel Gate<br/>[channelLock.ts]"]
-  node_error_handler["Error Handler<br/>[errorHandler.ts]"]
-end
+Several of these rules come from measuring the real API rather than from the docs.
+`pnpm probe:rich` sends a set of test messages to the owner's chat and reports how
+Telegram parsed or refused each one.
 
-subgraph group_features["Bot Features"]
-  direction TB
-  node_start_module["Start Module<br/>[index.ts]"]
-  node_language_module["Language Module<br/>[index.ts]"]
-  node_ticket_module["Ticket Module<br/>[index.ts]"]
-  node_admin_module["Admin Module<br/>[index.ts]"]
-  node_wizard_runtime["Wizard Runtime<br/>[wizard.ts]"]
-  node_i18n["Translation Service<br/>[i18n.ts]"]
-end
-
-subgraph group_persistence["State Layer"]
-  direction TB
-  node_db_repositories["Core Repositories"]
-  node_ticket_repo["Ticket Repository<br/>[repo.ts]"]
-  node_conversation_storage["Conversation Storage"]
-  node_d1[("D1 Database")]
-  node_kv_sessions[("KV Sessions<br/>[kvStorage.ts]")]
-end
-
-subgraph group_background["Background Work"]
-  direction TB
-  node_job_dispatcher["Job Dispatcher<br/>[index.ts]"]
-  node_broadcast_drain["Broadcast Drain<br/>[broadcast.ts]"]
-end
-
-
-%% =========================
-%% Runtime flow
-%% =========================
-
-node_telegram_user -->|"sends updates"| node_worker_entry
-node_cron_trigger -->|"starts schedule"| node_worker_entry
-
-node_worker_entry -->|"creates bot"| node_bot_assembly
-node_bot_assembly -->|"loads modules"| node_module_registry
-node_bot_assembly -->|"mounts middleware"| node_channel_gate
-
-%% =========================
-%% Module dispatch
-%% =========================
-
-node_module_registry -->|"dispatches routes"| node_start_module
-node_module_registry -->|"dispatches routes"| node_language_module
-node_module_registry -->|"dispatches routes"| node_ticket_module
-node_module_registry -->|"dispatches routes"| node_admin_module
-
-%% =========================
-%% Feature dependencies
-%% =========================
-
-node_start_module -->|"upserts users"| node_db_repositories
-
-node_language_module -->|"updates language"| node_db_repositories
-node_language_module -->|"changes translator"| node_i18n
-
-node_ticket_module -->|"reads tickets"| node_ticket_repo
-node_ticket_module -->|"relays messages"| node_telegram_api
-
-node_admin_module -->|"starts wizards"| node_wizard_runtime
-node_admin_module -->|"manages records"| node_db_repositories
-
-%% =========================
-%% State
-%% =========================
-
-node_ticket_repo -->|"reads / writes"| node_d1
-node_wizard_runtime -->|"replays state"| node_conversation_storage
-node_conversation_storage -->|"stores logs"| node_d1
-
-node_db_repositories -->|"reads / writes"| node_d1
-node_bot_assembly -->|"stores sessions"| node_kv_sessions
-
-%% =========================
-%% Runtime support
-%% =========================
-
-node_error_handler -->|"stamps blocked users"| node_db_repositories
-
-node_channel_gate -.->|"checks membership"| node_telegram_api
-
-%% =========================
-%% Telegram API
-%% =========================
-
-node_start_module -->|"renders menus"| node_telegram_api
-node_language_module -->|"renders language"| node_telegram_api
-node_admin_module -->|"renders controls"| node_telegram_api
-
-%% =========================
-%% Background jobs
-%% =========================
-
-node_worker_entry -->|"runs cron"| node_job_dispatcher
-node_job_dispatcher -->|"dispatches drain"| node_broadcast_drain
-
-node_broadcast_drain -->|"claims recipients"| node_d1
-node_broadcast_drain -->|"sends batches"| node_telegram_api
-node_broadcast_drain -->|"records reachability"| node_db_repositories
-
-
-%% =========================
-%% Source links
-%% =========================
-
-click node_worker_entry "src/index.ts"
-click node_bot_assembly "src/core/bot.ts"
-click node_module_registry "src/core/registry.ts"
-click node_channel_gate "src/middlewares/channelLock.ts"
-click node_error_handler "src/core/errorHandler.ts"
-
-click node_start_module "src/modules/start/index.ts"
-click node_language_module "src/modules/language/index.ts"
-click node_ticket_module "src/modules/ticket/index.ts"
-click node_admin_module "src/modules/admin/index.ts"
-click node_wizard_runtime "src/core/wizard.ts"
-click node_i18n "src/utils/i18n.ts"
-
-click node_db_repositories "https://github.com/realsamy/narnix/tree/main/src/core/db/repositories"
-click node_ticket_repo "src/modules/ticket/repo.ts"
-click node_conversation_storage "src/core/conversationStorage.ts"
-click node_kv_sessions "src/utils/kvStorage.ts"
-
-click node_job_dispatcher "src/jobs/index.ts"
-click node_broadcast_drain "src/jobs/broadcast.ts"
-
-
-%% =========================
-%% Styling
-%% =========================
-
-classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
-classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
-classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
-classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
-classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
-classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
-classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
-
-class node_worker_entry,node_bot_assembly,node_module_registry,node_channel_gate,node_error_handler,node_telegram_user toneBlue
-class node_start_module,node_language_module,node_ticket_module,node_admin_module,node_wizard_runtime,node_i18n toneAmber
-class node_d1,node_db_repositories,node_ticket_repo,node_conversation_storage,node_kv_sessions,node_telegram_api toneMint
-class node_job_dispatcher,node_broadcast_drain toneRose
-class node_cron_trigger toneIndigo
-```
-
-There are two entry points. `fetch` answers Telegram's webhook POSTs, and any other
-method gets a plain 200 that doubles as a health check. `scheduled` dispatches cron
-triggers, branching on the literal expression string from `wrangler.jsonc` — add a
-job by adding its expression there and a branch in `src/jobs/index.ts`, copying the
-string exactly.
-
-A module is a plain object, and registration order is middleware order:
-
-```ts
-export const NotesModule: BotModule = {
-  id: "notes",              // unique; the registry throws on a collision
-  name: "Personal Notes",
-  composer,                 // the module's routes and handlers
-  conversations: [noteAdd], // multi-step forms it owns
-};
-```
-
-`StartModule` registers first, because it owns `/start`, which upserts the user row
-every other module reads. `AdminModule` registers last: its filtered composer claims
-broad callback patterns and would shadow feature-module handlers, but only for
-accounts that happen to be admins — the hardest class of bug to notice, because it
-only reproduces on your own account. Your modules go in between.
-
-The data layer has one rule: **SQL statements are prepared only inside
-`src/core/db/` or a module's own `repo.ts`.** Everything else calls named functions
-(`redeemReferral`, `listReachableIdsAfter`) that take `db` first and read like what
-they mean. The generic `repo()` builder compiles each helper to exactly one prepared
-statement — no joins, no runtime SQL parsing — and its where-language covers the
-three predicate shapes this bot actually needs: equality, `IS NULL`, and `IN`.
-Anything richer belongs in a repository function, not in a fourth value shape.
-
-## The gates
+Checks run in CI:
 
 ```bash
-pnpm typecheck       # tsc --noEmit over src/, scripts/ and the tests
-pnpm check:i18n      # the locale audit
-pnpm check:layer     # fails if SQL is prepared outside the data layer
-pnpm test            # vitest unit tests
-pnpm smoke:wizards   # drives every wizard against the local D1
+pnpm typecheck
+pnpm check:i18n      # locale files agree, no hard-coded Persian strings
+pnpm check:layer     # SQL only in the data layer
+pnpm test
+pnpm smoke:wizards   # needs `pnpm db:migrate` first
 ```
 
-That is the whole CI job (`.github/workflows/ci.yml`). Run them before pushing. None
-of them need Cloudflare credentials; `smoke:wizards` wants `pnpm db:migrate` first.
+Built on [Narnix](https://github.com/realSamy/narnix), a template for Telegram bots
+on Cloudflare Workers. [docs/adding-a-module.md](docs/adding-a-module.md) shows how
+to add a feature of your own.
 
-## Decide before you ship
+## License
 
-A few things the base keeps on purpose, where the call is yours:
-
-- **The referral payout is off by default.** Sharing an invite link still records
-  the inviter, but the balance credit sits behind `CREDIT_REFERRAL_BONUS` in
-  `src/modules/start/utils.ts` — one constant to flip if your bot has a wallet.
-- **The wallet itself.** A `balance` column, `creditBalance`/`debitBalance`, and the
-  admin panel's lever. Useful if you sell anything; delete the lever if you do not.
-- **Toman is the currency.** `toman()` and `money()` in `src/utils/format.ts` read
-  the `common.toman` locale key, and hold no currency string of their own. Changing
-  currency means editing that key in both locale files.
-- **Persian is the fallback language.** A Telegram client language the bot does not
-  ship copy for lands on `fa`, and `en.json` is allowed to be partial. Flip the
-  precedence in `src/utils/i18n.ts` if your bot is English-first.
-- **Tickets need topic mode** enabled for the bot in @BotFather. Without it the flow
-  degrades with a clear message rather than breaking — which also makes it easy to
-  miss that the feature is off.
-
-## Using this as a template
-
-Click **Use this template**, or `gh repo create my-bot --template realSamy/narnix`,
-then work through [docs/setup.md](docs/setup.md).
-
-Nothing operator-specific is committed. There is no `vars` block in
-`wrangler.jsonc`; the bot token, owner id and channel lock come from `.dev.vars`
-locally and Worker secrets in production, and the two ids in `wrangler.jsonc` are
-placeholders you replace with your own. Removing a module means deleting its
-`register()` call, its directory and its locale keys — `pnpm check:i18n` lists the
-orphans it leaves behind.
-
-MIT — see [LICENSE](LICENSE).
-
+MIT. See [LICENSE](LICENSE).
